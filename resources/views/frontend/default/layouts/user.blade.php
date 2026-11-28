@@ -857,8 +857,13 @@
                 document.body.style.overflow = '';
             });
         }
-        // Auto-close sidebar on page load (mobile)
-        if (csbSidebar) {
+        // Close sidebar when any Bootstrap modal opens
+        document.addEventListener('shown.bs.modal', function() {
+            if (!csbSidebar) return;
+            csbSidebar.classList.remove('show');
+            if (csbOverlay) csbOverlay.classList.remove('show');
+            document.body.style.overflow = '';
+        });
             csbSidebar.classList.remove('show');
             if (csbOverlay) csbOverlay.classList.remove('show');
             document.body.style.overflow = '';
