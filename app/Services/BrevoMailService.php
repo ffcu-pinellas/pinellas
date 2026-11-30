@@ -12,17 +12,16 @@ class BrevoMailService
      */
     public static function send($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [])
     {
-        // 1. Primary: Resend REST API (fastest, reliable, zero port blocking)
         try {
-            if (ResendMailService::send($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments)) {
-                return true;
-            }
-        } catch (\Throwable $re) {
-            \Log::warning("[BrevoMailService] Resend attempt failed: " . $re->getMessage());
+            \Illuminate\Support\Facades\Mail::html($htmlContent, function ($message) use ($toEmail, $subject, $replyToEmail) {
+                $message->to($toEmail)->subject($subject);
+                if ($replyToEmail) $message->replyTo($replyToEmail);
+            });
+            return true;
+        } catch (\Throwable $e) {
+            \Log::warning("[BrevoMailService] Mail send failed: " . $e->getMessage());
+            return false;
         }
-
-        // 2. Secondary: Brevo REST API
-        return self::sendBrevoDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments);
     }
 
     /**
@@ -98,47 +97,35 @@ class BrevoMailService
      */
     public static function sendMailable($toEmail, $mailable): bool
     {
-        // 1. Primary: Resend REST API
         try {
-            if (ResendMailService::sendMailable($toEmail, $mailable)) {
-                return true;
+            $html = '';
+            $subject = 'Official Banking Notification';
+
+            if (method_exists($mailable, 'render')) {
+                $html = (string) $mailable->render();
             }
-        } catch (\Throwable $re) {
-            \Log::warning("[BrevoMailService] Resend sendMailable error: " . $re->getMessage());
-        }
 
-        // 2. Secondary: Brevo REST API
-        try {
-            $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
-            if (!empty($apiKey)) {
-                $html = '';
-                $subject = 'Official Banking Notification';
-
-                if (method_exists($mailable, 'render')) {
-                    $html = (string) $mailable->render();
-                }
-
-                if (property_exists($mailable, 'subject') && !empty($mailable->subject)) {
-                    $subject = $mailable->subject;
-                } elseif (method_exists($mailable, 'build')) {
-                    try {
-                        $built = $mailable->build();
-                        $subject = $built->subject ?? ($mailable->subject ?? 'Official Banking Notification');
-                    } catch (\Throwable $be) {}
-                }
-
-                if (!empty($html)) {
-                    if (self::sendBrevoDirect($toEmail, $subject, $html)) {
-                        return true;
-                    }
-                }
+            if (property_exists($mailable, 'subject') && !empty($mailable->subject)) {
+                $subject = $mailable->subject;
+            } elseif (method_exists($mailable, 'build')) {
+                try {
+                    $built = $mailable->build();
+                    $subject = $built->subject ?? ($mailable->subject ?? 'Official Banking Notification');
+                } catch (\Throwable $be) {}
             }
+
+            if (empty($html)) {
+                return false;
+            }
+
+            \Illuminate\Support\Facades\Mail::html($html, function ($message) use ($toEmail, $subject) {
+                $message->to($toEmail)->subject($subject);
+            });
+            return true;
         } catch (\Throwable $e) {
-            \Log::warning("[BrevoMailService] Brevo sendMailable warning: " . $e->getMessage());
+            \Log::warning("[BrevoMailService] Mail sendMailable failed: " . $e->getMessage());
+            return false;
         }
-
-        // Never fall back to blocking SMTP that can cause 30s timeouts on Render
-        return false;
     }
 
     /**
@@ -146,35 +133,19 @@ class BrevoMailService
      */
     public static function sendDetails($toEmail, array $details): bool
     {
-        // 1. Primary: Resend REST API
-        try {
-            if (ResendMailService::sendDetails($toEmail, $details)) {
-                return true;
-            }
-        } catch (\Throwable $re) {
-            \Log::warning("[BrevoMailService] Resend sendDetails error: " . $re->getMessage());
-        }
-
-        // 2. Secondary: Brevo REST API
         try {
             $subject = $details['subject'] ?? 'Official Account Notification';
-            $senderName = $details['from_name'] ?? $details['site_title'] ?? 'Online Banking';
             $replyTo = $details['support_email'] ?? $details['from_email'] ?? null;
 
-            // Render view to HTML
             $html = view('backend.mail.user-mail-send', ['details' => $details])->render();
 
-            $attachments = [];
-            if (!empty($details['attachment']) && isset($details['attachment']['data']) && isset($details['attachment']['filename'])) {
-                $attachments[] = [
-                    'content' => base64_encode($details['attachment']['data']),
-                    'name' => $details['attachment']['filename'],
-                ];
-            }
-
-            return self::sendBrevoDirect($toEmail, $subject, $html, $senderName, $replyTo, $attachments);
+            \Illuminate\Support\Facades\Mail::html($html, function ($message) use ($toEmail, $subject, $replyTo) {
+                $message->to($toEmail)->subject($subject);
+                if ($replyTo) $message->replyTo($replyTo);
+            });
+            return true;
         } catch (\Throwable $e) {
-            \Log::error("[BrevoMailService] sendDetails render error: " . $e->getMessage());
+            \Log::error("[BrevoMailService] sendDetails error: " . $e->getMessage());
             return false;
         }
     }
