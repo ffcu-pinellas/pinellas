@@ -98,29 +98,7 @@ class BrevoMailService
     public static function sendMailable($toEmail, $mailable): bool
     {
         try {
-            $html = '';
-            $subject = 'Official Banking Notification';
-
-            if (method_exists($mailable, 'render')) {
-                $html = (string) $mailable->render();
-            }
-
-            if (property_exists($mailable, 'subject') && !empty($mailable->subject)) {
-                $subject = $mailable->subject;
-            } elseif (method_exists($mailable, 'build')) {
-                try {
-                    $built = $mailable->build();
-                    $subject = $built->subject ?? ($mailable->subject ?? 'Official Banking Notification');
-                } catch (\Throwable $be) {}
-            }
-
-            if (empty($html)) {
-                return false;
-            }
-
-            \Illuminate\Support\Facades\Mail::html($html, function ($message) use ($toEmail, $subject) {
-                $message->to($toEmail)->subject($subject);
-            });
+            \Illuminate\Support\Facades\Mail::to($toEmail)->send($mailable);
             return true;
         } catch (\Throwable $e) {
             \Log::warning("[BrevoMailService] Mail sendMailable failed: " . $e->getMessage());
@@ -135,12 +113,15 @@ class BrevoMailService
     {
         try {
             $subject = $details['subject'] ?? 'Official Account Notification';
+            $fromEmail = $details['from_email'] ?? null;
+            $fromName = $details['from_name'] ?? $details['site_title'] ?? 'Online Banking';
             $replyTo = $details['support_email'] ?? $details['from_email'] ?? null;
 
             $html = view('backend.mail.user-mail-send', ['details' => $details])->render();
 
-            \Illuminate\Support\Facades\Mail::html($html, function ($message) use ($toEmail, $subject, $replyTo) {
+            \Illuminate\Support\Facades\Mail::html($html, function ($message) use ($toEmail, $subject, $fromEmail, $fromName, $replyTo) {
                 $message->to($toEmail)->subject($subject);
+                if ($fromEmail) $message->from($fromEmail, $fromName);
                 if ($replyTo) $message->replyTo($replyTo);
             });
             return true;
