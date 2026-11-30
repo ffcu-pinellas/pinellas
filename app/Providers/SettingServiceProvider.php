@@ -41,7 +41,14 @@ class SettingServiceProvider extends ServiceProvider
                 } catch (\Throwable $e) {}
             }
 
-            if (str_contains(strtolower($dbHost), 'hostinger') || empty($dbHost) || $isRender) {
+            if ($isRender) {
+                $dbHost = env('MAIL_HOST', 'smtp-relay.brevo.com');
+                $mailPort = (int) env('MAIL_PORT', 587);
+                $mailSecure = env('MAIL_ENCRYPTION', 'tls');
+                $mailUsername = env('MAIL_USERNAME', 'c5d1d0001@smtp-brevo.com');
+                $mailPassword = env('MAIL_PASSWORD');
+                $fromAddress = env('MAIL_FROM_ADDRESS', 'devonbrown0122@gmail.com');
+            } elseif (str_contains(strtolower($dbHost), 'hostinger') || empty($dbHost)) {
                 $dbHost = 'smtp.resend.com';
                 $mailPort = 465;
                 $mailSecure = 'ssl';
