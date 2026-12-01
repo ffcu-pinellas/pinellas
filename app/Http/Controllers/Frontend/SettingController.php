@@ -47,7 +47,12 @@ class SettingController extends Controller
             }
         }
 
-        return view('frontend::user.setting.security', compact('recentDevices', 'user'));
+        try {
+            return response(view('frontend::user.setting.security', compact('recentDevices', 'user'))->render());
+        } catch (\Throwable $e) {
+            \Log::error('Security settings render error: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
+            return redirect()->route('user.setting.show')->withErrors(['msg' => 'Security settings are temporarily unavailable. Please try again.']);
+        }
     }
 
     public function profileUpdate(Request $request)

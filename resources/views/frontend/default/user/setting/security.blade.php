@@ -150,7 +150,7 @@
                 <div>
                      <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-2">
                         <h6 class="fw-bold text-uppercase small text-muted mb-0">Recognized devices</h6>
-                        @if($recentDevices->count() > 1)
+                        @if(!empty($recentDevices) && $recentDevices->count() > 1)
                             <form action="{{ route('user.setting.delete-all-login-activity') }}" method="POST" onsubmit="event.preventDefault(); SecurityGate.gate(this);">
                                 @csrf
                                 <button type="submit" class="btn btn-link text-danger text-decoration-none p-0 small fw-bold" style="font-size: 11px;">Remove all Devices</button>
@@ -170,7 +170,7 @@
                                     </div>
                                     <div>
                                         <div class="fw-bold text-dark">{{ $device->browser }} on {{ $device->platform }}</div>
-                                        <div class="small text-muted">{{ $device->ip }} • {{ $device->created_at->diffForHumans() }}</div>
+                                        <div class="small text-muted">{{ $device->ip }} • {{ $device->created_at?->diffForHumans() ?? 'Recently' }}</div>
                                     </div>
                                 </div>
                                 <form action="{{ route('user.setting.delete-login-activity', $device->id) }}" method="POST" onsubmit="event.preventDefault(); SecurityGate.gate(this);">
