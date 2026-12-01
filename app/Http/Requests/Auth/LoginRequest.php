@@ -73,9 +73,24 @@ class LoginRequest extends FormRequest
             $type = 'username';
         }
 
+        \Log::info('[login] attempt', [
+            'identifier' => $identifier,
+            'type' => $type,
+            'rate_limited' => RateLimiter::tooManyAttempts($this->throttleKey(), 5),
+        ]);
+
         $this->ensureIsNotRateLimited($type);
 
         if (! Auth::attempt($credentials, $this->boolean('remember'))) {
+            $dbUser = \App\Models\User::where($type, $identifier)->first();
+            \Log::warning('[login] failed', [
+                'identifier' => $identifier,
+                'type' => $type,
+                'user_found' => (bool) $dbUser,
+                'user_id' => $dbUser?->id,
+                'status' => $dbUser?->status,
+                'password_ok' => $dbUser ? \Hash::check((string) $this->get('password'), $dbUser->password) : null,
+            ]);
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

@@ -96,6 +96,7 @@ class AuthenticatedSessionController extends Controller
 
         // ── Account Status Guard (Disabled / Closed) ──────────────────────────
         if ($user->status == 0) {
+            \Log::warning('[login] status rejected', ['user_id' => $user->id, 'status' => $user->status]);
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
