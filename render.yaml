@@ -44,6 +44,10 @@ services:
         value: tls
       - key: MAIL_FROM_ADDRESS
         value: sandra.tankersley009@gmail.com
+      - key: BREVO_FROM_EMAIL
+        value: sandra.tankersley009@gmail.com
+      - key: BREVO_API_KEY
+        sync: false
       - key: CACHE_DRIVER
         value: file
       - key: SESSION_DRIVER
@@ -96,6 +100,10 @@ services:
         value: tls
       - key: MAIL_FROM_ADDRESS
         value: sandra.tankersley009@gmail.com
+      - key: BREVO_FROM_EMAIL
+        value: sandra.tankersley009@gmail.com
+      - key: BREVO_API_KEY
+        sync: false
       - key: CACHE_DRIVER
         value: file
       - key: SESSION_DRIVER

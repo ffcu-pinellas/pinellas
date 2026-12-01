@@ -142,7 +142,7 @@ class BrevoMailService
      */
     protected static function sendBrevoDirect($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [], array $cc = [], array $bcc = []): bool
     {
-        $apiKey = env('BREVO_API_KEY');
+        $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
 
         if (empty($apiKey)) {
             Log::info("[BrevoMailService] Brevo API key is not configured; falling back to SMTP.");
