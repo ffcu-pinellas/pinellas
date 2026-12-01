@@ -14,7 +14,6 @@ class BrevoMailService
     {
         return self::sendBrevoDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments);
     }
-    }
 
     /**
      * Direct Brevo API call over HTTPS port 443
@@ -108,7 +107,7 @@ class BrevoMailService
                 try {
                     $built = $mailable->build();
                     $subject = $built->subject ?? ($mailable->subject ?? 'Official Banking Notification');
-                } catch (\\Throwable $be) {}
+                } catch (\Throwable $be) {}
             }
 
             if (empty($html)) {
@@ -116,11 +115,10 @@ class BrevoMailService
             }
 
             return self::sendBrevoDirect($toEmail, $subject, $html);
-        } catch (\\Throwable $e) {
-            \\Log::warning("[BrevoMailService] Brevo sendMailable warning: " . $e->getMessage());
+        } catch (\Throwable $e) {
+            \Log::warning("[BrevoMailService] Brevo sendMailable warning: " . $e->getMessage());
             return false;
         }
-    }
     }
 
     /**
@@ -144,10 +142,9 @@ class BrevoMailService
             }
 
             return self::sendBrevoDirect($toEmail, $subject, $html, $senderName, $replyTo, $attachments);
-        } catch (\\Throwable $e) {
-            \\Log::error("[BrevoMailService] sendDetails render error: " . $e->getMessage());
+        } catch (\Throwable $e) {
+            \Log::error("[BrevoMailService] sendDetails render error: " . $e->getMessage());
             return false;
         }
-    }
     }
 }
