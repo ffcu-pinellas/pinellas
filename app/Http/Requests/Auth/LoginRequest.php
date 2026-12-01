@@ -58,10 +58,19 @@ class LoginRequest extends FormRequest
      *
      * @throws \Illuminate\Validation\ValidationException
      */
+    public function failedValidation(\Illuminate\Contracts\Validation\Validator $validator)
+    {
+        \Log::warning('[login] form validation failed', [
+            'errors' => $validator->errors()->toArray(),
+            'input' => array_map(fn ($v) => is_string($v) ? $v : gettype($v), $this->except(['password', '_token', 'g-recaptcha-response'])),
+            'has_password' => filled($this->input('password')),
+        ]);
+        parent::failedValidation($validator);
+    }
+
     public function authenticate()
     {
         $identifier = $this->get('email') ?? $this->get('username');
-
         $credentials = ['email' => $identifier, 'password' => $this->get('password')];
         $type = 'email';
 
