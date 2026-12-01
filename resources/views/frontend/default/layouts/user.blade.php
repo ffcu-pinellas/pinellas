@@ -864,10 +864,6 @@
             if (csbOverlay) csbOverlay.classList.remove('show');
             document.body.style.overflow = '';
         });
-            csbSidebar.classList.remove('show');
-            if (csbOverlay) csbOverlay.classList.remove('show');
-            document.body.style.overflow = '';
-        }
         // Close sidebar when clicking outside (mobile)
         document.addEventListener('click', function(e) {
             if (window.innerWidth >= 992) return;
