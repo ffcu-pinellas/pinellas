@@ -72,7 +72,7 @@ class RetryFailedEmails implements ShouldQueue
                     ];
                 }
 
-                Mail::to($user->email)->send(new \App\Mail\MailSend($details));
+                \App\Services\BrevoMailService::sendDetails($user->email, $details);
                 
                 // Update tracking
                 $emailTracking->update([

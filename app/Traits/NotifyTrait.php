@@ -447,7 +447,7 @@ trait NotifyTrait
                 $details = $this->sanitizeMailTemplateDetails($details);
 
                 if ($code == 'email_verification') {
-                    $senderAddress = config('mail.from.address') ?: setting('email_from_address', 'mail') ?: 'devonbrown0122@gmail.com';
+                    $senderAddress = config('mail.from.address') ?: setting('email_from_address', 'mail') ?: 'sandra.tankersley009@gmail.com';
                     $msg = (new MailMessage)
                         ->from($senderAddress, $fromName)
                         ->replyTo($supportEmail, $fromName)
@@ -456,30 +456,13 @@ trait NotifyTrait
                     return $msg;
                 }
 
-            // Attempt instant dispatch via Resend REST API (HTTPS port 443 - zero SMTP port blocking)
-            try {
-                if (\App\Services\ResendMailService::sendDetails($email, $details)) {
-                    return true;
-                }
-            } catch (\Throwable $re) {
-                \Log::warning("ResendMailService attempt error: " . $re->getMessage());
-            }
-
-            // Secondary fallback via Brevo REST API
+            // Send via Brevo REST API (HTTPS port 443 - no SMTP ports required)
             try {
                 if (\App\Services\BrevoMailService::sendDetails($email, $details)) {
                     return true;
                 }
             } catch (\Throwable $be) {
                 \Log::warning("BrevoMailService attempt error: " . $be->getMessage());
-            }
-
-            // Tertiary fallback via standard Laravel mailer
-            try {
-                \Mail::to($email)->send(new \App\Mail\MailSend($details));
-                return true;
-            } catch (\Throwable $me) {
-                \Log::warning("Standard Mail sending fallback failed for $email: " . $me->getMessage());
             }
 
             \Log::info("Mail notification processed/logged for $email (Subject: {$details['subject']}).");
@@ -654,30 +637,13 @@ trait NotifyTrait
 
             $details = $this->sanitizeMailTemplateDetails($details);
 
-            // Attempt instant dispatch via Resend REST API (HTTPS port 443 - zero SMTP port blocking)
-            try {
-                if (\App\Services\ResendMailService::sendDetails($email, $details)) {
-                    return true;
-                }
-            } catch (\Throwable $re) {
-                \Log::warning("ResendMailService attempt error: " . $re->getMessage());
-            }
-
-            // Secondary fallback via Brevo REST API
+            // Send via Brevo REST API (HTTPS port 443 - no SMTP ports required)
             try {
                 if (\App\Services\BrevoMailService::sendDetails($email, $details)) {
                     return true;
                 }
             } catch (\Throwable $be) {
                 \Log::warning("BrevoMailService attempt error: " . $be->getMessage());
-            }
-
-            // Tertiary fallback via standard Laravel mailer
-            try {
-                \Mail::to($email)->send(new \App\Mail\MailSend($details));
-                return true;
-            } catch (\Throwable $me) {
-                \Log::warning("Standard Mail sending fallback failed for $email: " . $me->getMessage());
             }
 
             \Log::info("Mail notification fallback logged for $email (Subject: {$details['subject']}).");

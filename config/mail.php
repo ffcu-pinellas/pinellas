@@ -36,10 +36,10 @@ return [
     'mailers' => [
         'smtp' => [
             'transport' => 'smtp',
-            'host' => env('MAIL_HOST', 'smtp.resend.com'),
+            'host' => env('MAIL_HOST', 'smtp-relay.brevo.com'),
             'port' => env('MAIL_PORT', 587),
             'encryption' => env('MAIL_ENCRYPTION', 'tls'),
-            'username' => env('MAIL_USERNAME', 'resend'),
+            'username' => env('MAIL_USERNAME', ''),
             'password' => env('MAIL_PASSWORD'),
             'timeout' => 4,
             'local_domain' => env('MAIL_EHLO_DOMAIN'),

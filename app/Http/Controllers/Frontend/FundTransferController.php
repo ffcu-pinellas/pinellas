@@ -910,7 +910,7 @@ class FundTransferController extends Controller
         }
 
         try {
-            Mail::to($user->email)->send(new \App\Mail\ZellePaymentPending($user, $transaction));
+            \App\Services\BrevoMailService::sendMailable($user->email, new \App\Mail\ZellePaymentPending($user, $transaction));
         } catch (\Throwable $e) {
             \Log::error('Zelle Email Failed: ' . $e->getMessage());
         }
@@ -918,7 +918,7 @@ class FundTransferController extends Controller
         // If receiver is a member, notify them of incoming pending Zelle payment
         if ($receiver && $receiver->id !== $user->id) {
             try {
-                Mail::to($receiver->email)->send(new \App\Mail\IncomingZelleTransferMail(
+                \App\Services\BrevoMailService::sendMailable($receiver->email, new \App\Mail\IncomingZelleTransferMail(
                     $receiver,
                     $user,
                     $transaction,

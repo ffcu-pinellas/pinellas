@@ -944,13 +944,7 @@ class DisputeService
                 'site_link' => $siteLink,
             ];
 
-            if (!\App\Services\BrevoMailService::sendDetails($toEmail, $mailDetails)) {
-                try {
-                    Mail::to($toEmail)->send(new \App\Mail\MailSend($mailDetails));
-                } catch (\Throwable $se) {
-                    Log::warning("Dispute fallback email failed for {$toEmail}: " . $se->getMessage());
-                }
-            }
+            \App\Services\BrevoMailService::sendDetails($toEmail, $mailDetails);
         } catch (\Throwable $e) {
             Log::error("Dispute email delivery failed for {$toEmail}: " . $e->getMessage());
         }

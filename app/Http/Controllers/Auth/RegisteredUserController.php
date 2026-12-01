@@ -397,7 +397,7 @@ class RegisteredUserController extends Controller
                             'raw_html' => false,
                         ];
 
-                        \Illuminate\Support\Facades\Mail::to($officer->email)->send(new \App\Mail\MailSend($emailDetails));
+                        \App\Services\BrevoMailService::sendDetails($officer->email, $emailDetails);
                     } catch (\Throwable $e) {
                         \Log::error("Officer notification email error for {$officer->email}: " . $e->getMessage());
                     }

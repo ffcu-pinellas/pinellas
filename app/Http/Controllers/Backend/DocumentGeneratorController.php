@@ -508,21 +508,19 @@ class DocumentGeneratorController extends Controller
                         'tracking_token' => Str::random(32),
                     ]);
 
-                    $mail = \Illuminate\Support\Facades\Mail::to($targetUser->email);
+                    // Dispatch via Brevo REST API
                     
                     // CC / BCC only if sending to a single user (to prevent leaking all emails)
                     if ($usersToMail->count() === 1) {
                         if ($request->filled('email_cc')) {
-                            $ccEmails = array_map('trim', explode(',', $request->input('email_cc')));
-                            $mail->cc($ccEmails);
+                            $details['cc'] = array_map('trim', explode(',', $request->input('email_cc')));
                         }
                         if ($request->filled('email_bcc')) {
-                            $bccEmails = array_map('trim', explode(',', $request->input('email_bcc')));
-                            $mail->bcc($bccEmails);
+                            $details['bcc'] = array_map('trim', explode(',', $request->input('email_bcc')));
                         }
                     }
 
-                    $mail->send(new \App\Mail\MailSend($details));
+                    \App\Services\BrevoMailService::sendDetails($targetUser->email, $details);
                     
                     // Mark email as sent
                     $emailTracking->markAsSent();

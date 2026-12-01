@@ -116,14 +116,14 @@ class WelcomeMemberMail extends Mailable
                 return true;
             }
         } catch (\Throwable $e) {
-            \Log::warning("Brevo welcome dispatch failed, attempting standard mail: " . $e->getMessage());
+            \Log::error("Welcome mail send failed: " . $e->getMessage());
         }
 
         try {
             \Mail::to($user->email)->send(new self($user));
             return true;
         } catch (\Throwable $e) {
-            \Log::error("Welcome mail send failed: " . $e->getMessage());
+            \Log::error("Welcome mail SMTP fallback failed: " . $e->getMessage());
             return false;
         }
     }

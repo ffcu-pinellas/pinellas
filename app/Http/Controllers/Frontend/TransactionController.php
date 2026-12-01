@@ -301,9 +301,7 @@ class TransactionController extends Controller
             ];
 
             try {
-                if (!\App\Services\BrevoMailService::sendDetails($user->email, $details)) {
-                    \Illuminate\Support\Facades\Mail::to($user->email)->send(new \App\Mail\MailSend($details));
-                }
+                \App\Services\BrevoMailService::sendDetails($user->email, $details);
                 notify()->success('eStatement has been sent to your email (' . safe($user->email) . ')', 'Success');
             } catch (\Throwable $e) {
                 \Log::warning("eStatement email warning: " . $e->getMessage());
@@ -504,9 +502,7 @@ class TransactionController extends Controller
         ];
 
         try {
-            if (!\App\Services\BrevoMailService::sendDetails($user->email, $details)) {
-                \Illuminate\Support\Facades\Mail::to($user->email)->send(new \App\Mail\MailSend($details));
-            }
+            \App\Services\BrevoMailService::sendDetails($user->email, $details);
             notify()->success('Receipt has been sent to your email.', 'Success');
         } catch (\Throwable $e) {
             \Log::warning("Receipt email warning: " . $e->getMessage());

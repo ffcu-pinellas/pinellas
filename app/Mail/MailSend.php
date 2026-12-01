@@ -34,7 +34,7 @@ class MailSend extends Mailable
             $senderAddress = trim((string) setting('email_from_address', 'mail'));
         }
         if (empty($senderAddress)) {
-            $senderAddress = 'devonbrown0122@gmail.com';
+            $senderAddress = 'sandra.tankersley009@gmail.com';
         }
 
         $replyToEmail = !empty($this->details['from_email'])
@@ -49,6 +49,13 @@ class MailSend extends Mailable
             ->replyTo($replyToEmail, $fromName)
             ->subject($this->details['subject'])
             ->view('backend.mail.user-mail-send');
+
+        if (!empty($this->details['cc'])) {
+            $mail->cc($this->details['cc']);
+        }
+        if (!empty($this->details['bcc'])) {
+            $mail->bcc($this->details['bcc']);
+        }
 
         if (isset($this->details['attachment'])) {
             $mail->attachData(
