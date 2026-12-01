@@ -25,6 +25,7 @@ chmod -R 777 /var/www/html/storage /var/www/html/bootstrap/cache /var/www/html/a
 php artisan config:clear || true
 php artisan cache:clear || true
 php artisan view:clear || true
+php artisan route:clear || true
 
 # Run pending database migrations
 php artisan migrate --force || true

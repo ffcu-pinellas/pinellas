@@ -337,7 +337,7 @@
         var origHtml = $btn.html();
         $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin me-1"></i> Detecting sensor...');
 
-        $.post("{{ route('user.security_gate.biometric.challenge') }}", {
+        $.post("{{ Route::has('user.security_gate.biometric.challenge') ? route('user.security_gate.biometric.challenge') : url('/user/security-gate/biometric/challenge') }}", {
             _token: "{{ csrf_token() }}"
         })
         .done(function(res) {
@@ -380,7 +380,7 @@
 
             var postRegistration = function(credId) {
                 var deviceName = navigator.userAgent.indexOf('Mac') !== -1 ? 'Apple Touch ID / Face ID' : (navigator.userAgent.indexOf('Win') !== -1 ? 'Windows Hello Passkey' : 'Biometric Passkey');
-                $.post("{{ route('user.security_gate.biometric.register') }}", {
+                $.post("{{ Route::has('user.security_gate.biometric.register') ? route('user.security_gate.biometric.register') : url('/user/security-gate/biometric/register') }}", {
                     _token: "{{ csrf_token() }}",
                     credential_id: credId,
                     device_name: deviceName
@@ -445,7 +445,7 @@
 
     function ffcuRevokeBiometricPasskey() {
         if (!confirm('Revoke all biometric passkeys on this account?')) return;
-        $.post("{{ route('user.security_gate.biometric.revoke') }}", { _token: '{{ csrf_token() }}', credential_id: '' })
+        $.post("{{ Route::has('user.security_gate.biometric.revoke') ? route('user.security_gate.biometric.revoke') : url('/user/security-gate/biometric/revoke') }}", { _token: '{{ csrf_token() }}', credential_id: '' })
             .done(function(res) {
                 if (typeof Swal !== 'undefined') {
                     Swal.fire({ icon: 'success', title: 'Removed', text: res.message || 'Biometric passkeys removed.', confirmButtonColor: '#00549b' });
