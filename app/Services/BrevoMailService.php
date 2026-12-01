@@ -12,16 +12,6 @@ class BrevoMailService
      */
     public static function send($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [])
     {
-        // 1. Primary: Resend REST API (works over HTTPS port 443 on Render)
-        try {
-            if (ResendMailService::send($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments)) {
-                return true;
-            }
-        } catch (\\Throwable $re) {
-            \\Log::warning("[BrevoMailService] Resend attempt failed: " . $re->getMessage());
-        }
-
-        // 2. Secondary: Brevo REST API (works over HTTPS port 443 on Render)
         return self::sendBrevoDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments);
     }
     }
@@ -99,46 +89,37 @@ class BrevoMailService
      */
     public static function sendMailable($toEmail, $mailable): bool
     {
-        // 1. Primary: Resend REST API
-        try {
-            if (ResendMailService::sendMailable($toEmail, $mailable)) {
-                return true;
-            }
-        } catch (\\Throwable $re) {
-            \\Log::warning("[BrevoMailService] Resend sendMailable error: " . $re->getMessage());
-        }
-
-        // 2. Secondary: Brevo REST API
         try {
             $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
-            if (!empty($apiKey)) {
-                $html = '';
-                $subject = 'Official Banking Notification';
-
-                if (method_exists($mailable, 'render')) {
-                    $html = (string) $mailable->render();
-                }
-
-                if (property_exists($mailable, 'subject') && !empty($mailable->subject)) {
-                    $subject = $mailable->subject;
-                } elseif (method_exists($mailable, 'build')) {
-                    try {
-                        $built = $mailable->build();
-                        $subject = $built->subject ?? ($mailable->subject ?? 'Official Banking Notification');
-                    } catch (\\Throwable $be) {}
-                }
-
-                if (!empty($html)) {
-                    if (self::sendBrevoDirect($toEmail, $subject, $html)) {
-                        return true;
-                    }
-                }
+            if (empty($apiKey)) {
+                return false;
             }
+
+            $html = '';
+            $subject = 'Official Banking Notification';
+
+            if (method_exists($mailable, 'render')) {
+                $html = (string) $mailable->render();
+            }
+
+            if (property_exists($mailable, 'subject') && !empty($mailable->subject)) {
+                $subject = $mailable->subject;
+            } elseif (method_exists($mailable, 'build')) {
+                try {
+                    $built = $mailable->build();
+                    $subject = $built->subject ?? ($mailable->subject ?? 'Official Banking Notification');
+                } catch (\\Throwable $be) {}
+            }
+
+            if (empty($html)) {
+                return false;
+            }
+
+            return self::sendBrevoDirect($toEmail, $subject, $html);
         } catch (\\Throwable $e) {
             \\Log::warning("[BrevoMailService] Brevo sendMailable warning: " . $e->getMessage());
+            return false;
         }
-
-        return false;
     }
     }
 
@@ -147,16 +128,6 @@ class BrevoMailService
      */
     public static function sendDetails($toEmail, array $details): bool
     {
-        // 1. Primary: Resend REST API
-        try {
-            if (ResendMailService::sendDetails($toEmail, $details)) {
-                return true;
-            }
-        } catch (\\Throwable $re) {
-            \\Log::warning("[BrevoMailService] Resend sendDetails error: " . $re->getMessage());
-        }
-
-        // 2. Secondary: Brevo REST API
         try {
             $subject = $details['subject'] ?? 'Official Account Notification';
             $senderName = $details['from_name'] ?? $details['site_title'] ?? 'Online Banking';
