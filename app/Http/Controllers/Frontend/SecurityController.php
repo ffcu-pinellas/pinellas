@@ -22,6 +22,12 @@ class SecurityController extends Controller
     public function showLoginVerify()
     {
         $user = Auth::user();
+        \Log::info('[login-verify] reached', [
+            'auth' => Auth::check(),
+            'user_id' => Auth::id(),
+            'mfa_pending' => session()->has('login_mfa_pending'),
+            'session_id' => session()->getId(),
+        ]);
         if (!$user || !session()->has('login_mfa_pending')) {
              return redirect()->route('user.dashboard');
         }

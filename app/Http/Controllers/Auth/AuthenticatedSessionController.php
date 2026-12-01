@@ -60,6 +60,11 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
 
+        \Log::info('[login] auth ok', [
+            'user_id' => $user?->id,
+            'session_id' => $request->session()->getId(),
+        ]);
+
         // ── Institution Login Guard ───────────────────────────────────────────
         // Prevent a member from one institution logging in on another bank's URL.
         if (app()->bound('institution')) {
