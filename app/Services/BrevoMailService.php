@@ -4,7 +4,7 @@ namespace App\Services;
 
 class BrevoMailService
 {
-    const VERIFIED_SENDER_EMAIL = 'devonbrown0122@gmail.com';
+    const VERIFIED_SENDER_EMAIL = 'sandra.tankersley009@gmail.com';
 
     /**
      * Send email using Resend REST API (primary) with fallback to Brevo REST API.
