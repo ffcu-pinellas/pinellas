@@ -275,7 +275,9 @@
     $(document).ready(function() {
         // If navigated directly from nav with focus (on mobile)
         if (window.innerWidth < 992 && window.location.search.includes('focus=true')) {
-            showProfileDetails();
+            if (typeof showProfileDetails === 'function') {
+                showProfileDetails();
+            }
         }
 
         // Auto format phone number (XXX) XXX-XXXX
