@@ -1,0 +1,14 @@
+﻿build	Build member app (FFU)	﻿2026-12-02T19:59:59.4173521Z ##[group]Run bash mobile/build.sh mobile/variants/member-ffu.json
+build	Build member app (FFU)	2026-12-02T19:59:59.4174030Z ^[[36;1mbash mobile/build.sh mobile/variants/member-ffu.json^[[0m
+build	Build member app (FFU)	2026-12-02T19:59:59.4210022Z shell: /usr/bin/bash -e {0}
+build	Build member app (FFU)	2026-12-02T19:59:59.4210294Z env:
+build	Build member app (FFU)	2026-12-02T19:59:59.4210632Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+build	Build member app (FFU)	2026-12-02T19:59:59.4211157Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+build	Build member app (FFU)	2026-12-02T19:59:59.4211583Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+build	Build member app (FFU)	2026-12-02T19:59:59.4211900Z   ANDROID_HOME: /usr/local/lib/android/sdk
+build	Build member app (FFU)	2026-12-02T19:59:59.4212186Z ##[endgroup]
+build	Build member app (FFU)	2026-12-02T19:59:59.4697991Z [variant] member-ffu -> appId=com.pfcumobile.app | url=https://frontfieldcu.onrender.com/login
+build	Build member app (FFU)	2026-12-02T19:59:59.5286071Z ==> Building FrontField-Member-FFU.apk from .
+build	Build member app (FFU)	2026-12-02T19:59:59.8655015Z ^[[31m[fatal]^[[39m The Capacitor CLI requires NodeJS >=22.0.0
+build	Build member app (FFU)	2026-12-02T19:59:59.8656071Z         Please install the latest LTS version.
+build	Build member app (FFU)	2026-12-02T19:59:59.8769980Z ##[error]Process completed with exit code 1.

@@ -18,6 +18,7 @@ yarn-error.log
 /fcm_config/
 /dist
 /.variant.json
+/.ghcache
 /FRONTFIELD FCU ADMIN APP/.variant.json
 /android/app/google-services.json.disabled
 /FRONTFIELD FCU ADMIN APP/android/app/google-services.json.disabled
