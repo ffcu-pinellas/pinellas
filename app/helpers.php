@@ -405,6 +405,52 @@ if (! function_exists('admin_institution_scope')) {
     }
 }
 
+if (! function_exists('staff_institution_scope')) {
+    /**
+     * Filter a collection of Admin models down to those allowed for a given institution.
+     *
+     * Staff access is stored in admins.allowed_institutions (JSON). Legacy rows with
+     * NULL/empty access belong to the DEFAULT institution only — never to a secondary
+     * tenant (prevents FFU staff leaking into the CSB portal and vice-versa).
+     *
+     * @param  iterable  $admins
+     * @param  int|string|null  $institutionId
+     * @param  bool  $institutionIsDefault
+     * @return \Illuminate\Support\Collection
+     */
+    function staff_institution_scope($admins, $institutionId, bool $institutionIsDefault = false)
+    {
+        $collection = collect($admins);
+
+        if (empty($institutionId)) {
+            return $collection;
+        }
+
+        $id = (string) $institutionId;
+
+        return $collection->filter(function ($admin) use ($id, $institutionIsDefault) {
+            try {
+                $raw = trim((string) ($admin->allowed_institutions ?? ''));
+
+                // No explicit institution access recorded → legacy = default institution only.
+                if ($raw === '' || $raw === '[]') {
+                    return $institutionIsDefault;
+                }
+
+                $allowed = array_map('strval', (array) $admin->getAllowedInstitutionsList());
+
+                if (in_array('*', $allowed, true) || in_array('all', $allowed, true)) {
+                    return true;
+                }
+
+                return in_array($id, $allowed, true);
+            } catch (\Throwable $e) {
+                return false;
+            }
+        })->values();
+    }
+}
+
 if (! function_exists('pending_count')) {
     function pending_count()
     {

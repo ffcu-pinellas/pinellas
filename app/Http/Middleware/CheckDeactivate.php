@@ -18,8 +18,12 @@ class CheckDeactivate
      */
     public function handle(Request $request, Closure $next)
     {
-        // 0. Executive Officer Lockdown Check
+        // 0. Executive Officer Lockdown Check (institution-scoped, with legacy global fallback)
+        $lockInst = app()->bound('institution') ? app('institution') : null;
         $isLockdown = (bool) \App\Models\Setting::get('officer_portal_lockdown', 'security');
+        if (! $isLockdown && $lockInst) {
+            $isLockdown = (bool) \App\Models\Setting::get('officer_portal_lockdown_' . $lockInst->id, 'security');
+        }
         if ($isLockdown && auth('admin')->check()) {
             $admin = auth('admin')->user();
             if ($admin && !$admin->isSuperAdmin()) {

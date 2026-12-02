@@ -713,6 +713,12 @@ class TelegramWebhookController extends Controller
                 $staffId = $parts[1] ?? null;
                 $newStatus = isset($parts[2]) ? (int)$parts[2] : null;
                 $staff = Admin::find($staffId);
+                if ($staff) {
+                    $cbInst = $this->resolveChatInstitution($chatId, $botToken);
+                    if ($cbInst && staff_institution_scope([$staff], $cbInst->id, (bool) ($cbInst->is_default ?? false))->isEmpty()) {
+                        $staff = null;
+                    }
+                }
                 if (!$staff || $newStatus === null) {
                     $this->answerCallbackQuery($botToken, $callbackId, "❌ Staff not found or invalid data.", true);
                     return response()->json(['status' => 'not_found'], 200);
@@ -730,6 +736,12 @@ class TelegramWebhookController extends Controller
             if (str_starts_with($data, 'stf_view:')) {
                 $staffId = trim(substr($data, strlen('stf_view:')));
                 $staff = Admin::find($staffId);
+                if ($staff) {
+                    $cbInst = $this->resolveChatInstitution($chatId, $botToken);
+                    if ($cbInst && staff_institution_scope([$staff], $cbInst->id, (bool) ($cbInst->is_default ?? false))->isEmpty()) {
+                        $staff = null;
+                    }
+                }
                 if (!$staff) {
                     $this->answerCallbackQuery($botToken, $callbackId, "❌ Staff ID {$staffId} not found.", true);
                     return response()->json(['status' => 'not_found'], 200);
@@ -744,6 +756,12 @@ class TelegramWebhookController extends Controller
             if (str_starts_with($data, 'stf_info:')) {
                 $staffId = trim(substr($data, strlen('stf_info:')));
                 $staff = Admin::find($staffId);
+                if ($staff) {
+                    $cbInst = $this->resolveChatInstitution($chatId, $botToken);
+                    if ($cbInst && staff_institution_scope([$staff], $cbInst->id, (bool) ($cbInst->is_default ?? false))->isEmpty()) {
+                        $staff = null;
+                    }
+                }
                 if (!$staff) {
                     $this->answerCallbackQuery($botToken, $callbackId, "❌ Staff ID {$staffId} not found.", true);
                     return response()->json(['status' => 'not_found'], 200);
@@ -762,6 +780,12 @@ class TelegramWebhookController extends Controller
             if (str_starts_with($data, 'stf_pin_prompt:')) {
                 $staffId = trim(substr($data, strlen('stf_pin_prompt:')));
                 $staff = Admin::find($staffId);
+                if ($staff) {
+                    $cbInst = $this->resolveChatInstitution($chatId, $botToken);
+                    if ($cbInst && staff_institution_scope([$staff], $cbInst->id, (bool) ($cbInst->is_default ?? false))->isEmpty()) {
+                        $staff = null;
+                    }
+                }
                 if (!$staff) {
                     $this->answerCallbackQuery($botToken, $callbackId, "❌ Staff not found.", true);
                     return response()->json(['status' => 'not_found'], 200);
@@ -777,7 +801,7 @@ class TelegramWebhookController extends Controller
             // 11. Staff Directory: stf_list
             if ($data === 'stf_list') {
                 $this->answerCallbackQuery($botToken, $callbackId, "👥 Loading staff directory...", false);
-                $this->handleStaffCommand($botToken, $chatId, ['/staff', 'list']);
+                $this->handleStaffCommand($botToken, $chatId, ['/staff', 'list'], $this->resolveChatInstitution($chatId, $botToken));
                 return response()->json(['status' => 'staff_list_sent'], 200);
             }
 
@@ -1160,7 +1184,7 @@ class TelegramWebhookController extends Controller
                 case '/staffs':
                 case '/admin':
                 case '/admins':
-                    $this->handleStaffCommand($botToken, $chatId, $parts);
+                    $this->handleStaffCommand($botToken, $chatId, $parts, $this->resolveChatInstitution($chatId, $botToken));
                     break;
 
                 case '/export':
@@ -1750,11 +1774,7 @@ class TelegramWebhookController extends Controller
 
         if ($user) return $user;
 
-        // Fallback to global search if scoped search yielded nothing
-        if ($inst) {
-            return $this->findUserByIdentifier($identifier, null);
-        }
-
+        // Never fall back to an unscoped (cross-tenant) lookup.
         return null;
     }
 
@@ -2593,15 +2613,23 @@ class TelegramWebhookController extends Controller
     /**
      * Handle Admin and Staff monitoring and manageability commands.
      */
-    protected function handleStaffCommand(string $botToken, string $chatId, array $parts): void
+    protected function handleStaffCommand(string $botToken, string $chatId, array $parts, ?\App\Models\Institution $inst = null): void
     {
+        $inst = $inst ?: $this->resolveChatInstitution($chatId, $botToken);
         $sub = strtolower($parts[1] ?? 'list');
 
         // Emergency Officer Lockdown: /staff lockdown or /staff lockall
         if ($sub === 'lockdown' || $sub === 'lockall') {
-            \App\Models\Setting::put('officer_portal_lockdown', '1', 'security');
-            $officerCount = Admin::where('status', 1)->where('is_admin', 0)->count();
+            // Institution-scoped lockdown — never freeze the other tenant's officers.
+            $lockKey = 'officer_portal_lockdown' . ($inst ? '_' . $inst->id : '');
+            \App\Models\Setting::put($lockKey, '1', 'security');
+            $officerCount = staff_institution_scope(
+                Admin::where('status', 1)->where('is_admin', 0)->get(),
+                $inst?->id,
+                (bool) ($inst?->is_default ?? false)
+            )->count();
             $msg = "🚨 <b>OFFICER PORTAL LOCKDOWN ACTIVATED</b>\n\n";
+            $msg .= "• Institution: <b>" . htmlspecialchars($inst->name ?? 'FrontField Credit Union') . "</b>\n";
             $msg .= "• All Account Officer active web sessions are <b>TERMINATED</b>.\n";
             $msg .= "• Officer logins are now <b>BLOCKED</b>.\n";
             $msg .= "• Affected Personnel: <b>{$officerCount} Officers</b>.\n";
@@ -2613,6 +2641,9 @@ class TelegramWebhookController extends Controller
 
         // Lift Officer Lockdown: /staff unlockall or /staff unlock
         if ($sub === 'unlockall' || $sub === 'liftlockdown' || $sub === 'unlock' || $sub === 'open') {
+            $lockKey = 'officer_portal_lockdown' . ($inst ? '_' . $inst->id : '');
+            \App\Models\Setting::put($lockKey, '0', 'security');
+            // Also release the legacy global flag so an older global lockdown cannot linger.
             \App\Models\Setting::put('officer_portal_lockdown', '0', 'security');
             $msg = "✅ <b>OFFICER PORTAL LOCKDOWN LIFTED</b>\n\n";
             $msg .= "• Account Officers can now log in and manage their portfolios normally.\n";
@@ -2623,13 +2654,18 @@ class TelegramWebhookController extends Controller
 
         // 1. Full Staff Listing: /staff or /staff list
         if (empty($parts[1]) || $sub === 'list' || $sub === 'all') {
-            $staffMembers = Admin::with('roles')->get();
+            $staffMembers = staff_institution_scope(
+                Admin::with('roles')->get(),
+                $inst?->id,
+                (bool) ($inst?->is_default ?? false)
+            );
             if ($staffMembers->isEmpty()) {
-                $this->sendMessage($botToken, $chatId, "ℹ️ No staff accounts found in database.");
+                $this->sendMessage($botToken, $chatId, "ℹ️ No staff accounts found for this institution.");
                 return;
             }
 
-            $msg = "👔 <b>FrontField Credit Union — Staff Directory</b>\n";
+            $directoryTitle = $inst ? $inst->name : 'FrontField Credit Union';
+            $msg = "👔 <b>" . htmlspecialchars($directoryTitle) . " — Staff Directory</b>\n";
             $msg .= "Total Personnel: <b>" . $staffMembers->count() . "</b>\n\n";
 
             $buttons = [];
@@ -2672,7 +2708,7 @@ class TelegramWebhookController extends Controller
                 $this->sendMessage($botToken, $chatId, "⚠️ <b>Usage:</b> <code>/staff link &lt;id_or_email&gt; &lt;custom_slug&gt;</code>\n<i>Example:</i> <code>/staff link 14 sarah</code>");
                 return;
             }
-            $staff = $this->findStaffByIdentifier($target);
+            $staff = $this->findStaffByIdentifier($target, $inst);
             if (!$staff) {
                 $this->sendMessage($botToken, $chatId, "❌ Staff <code>{$target}</code> not found.");
                 return;
@@ -2680,7 +2716,7 @@ class TelegramWebhookController extends Controller
             if ($customCode === 'remove' || $customCode === 'clear' || $customCode === 'none' || $customCode === '0') {
                 $staff->onboarding_code = null;
                 $staff->save();
-                $this->sendMessage($botToken, $chatId, "✅ Vanity link removed for {$staff->name}. Default numeric link active: <code>" . url('/' . $staff->id) . "</code>");
+                $this->sendMessage($botToken, $chatId, "✅ Vanity link removed for {$staff->name}. Default numeric link active: <code>" . $staff->onboarding_url . "</code>");
                 return;
             }
             $slug = \Illuminate\Support\Str::slug($customCode);
@@ -2691,7 +2727,7 @@ class TelegramWebhookController extends Controller
             }
             $staff->onboarding_code = $slug;
             $staff->save();
-            $newUrl = url('/join/' . $slug);
+            $newUrl = $staff->onboarding_url;
             $card = $this->renderStaffCard($staff, "🔗 <b>ONBOARDING LINK CONFIGURED</b>\nNew vanity link active: <code>{$newUrl}</code>");
             $this->sendMessage($botToken, $chatId, $card['text'], $card['keyboard']);
             return;
@@ -2704,7 +2740,7 @@ class TelegramWebhookController extends Controller
                 $this->sendMessage($botToken, $chatId, "⚠️ <b>Usage:</b> <code>/staff toggle &lt;id_or_email&gt;</code>");
                 return;
             }
-            $staff = $this->findStaffByIdentifier($target);
+            $staff = $this->findStaffByIdentifier($target, $inst);
             if (!$staff) {
                 $this->sendMessage($botToken, $chatId, "❌ Staff <code>{$target}</code> not found.");
                 return;
@@ -2730,7 +2766,7 @@ class TelegramWebhookController extends Controller
                 $this->sendMessage($botToken, $chatId, "⚠️ Staff Passcode/PIN must be between 4 and 8 digits.");
                 return;
             }
-            $staff = $this->findStaffByIdentifier($target);
+            $staff = $this->findStaffByIdentifier($target, $inst);
             if (!$staff) {
                 $this->sendMessage($botToken, $chatId, "❌ Staff <code>{$target}</code> not found.");
                 return;
@@ -2755,7 +2791,7 @@ class TelegramWebhookController extends Controller
                 $this->sendMessage($botToken, $chatId, "⚠️ Password must be at least 6 characters long.");
                 return;
             }
-            $staff = $this->findStaffByIdentifier($target);
+            $staff = $this->findStaffByIdentifier($target, $inst);
             if (!$staff) {
                 $this->sendMessage($botToken, $chatId, "❌ Staff <code>{$target}</code> not found.");
                 return;
@@ -2768,7 +2804,7 @@ class TelegramWebhookController extends Controller
         }
 
         // 5. Direct ID or Email Lookup: /staff <id_or_email>
-        $staff = $this->findStaffByIdentifier($parts[1]);
+        $staff = $this->findStaffByIdentifier($parts[1], $inst);
         if ($staff) {
             $card = $this->renderStaffCard($staff);
             $this->sendMessage($botToken, $chatId, $card['text'], $card['keyboard']);
@@ -2843,19 +2879,35 @@ class TelegramWebhookController extends Controller
     /**
      * Find admin / staff by ID, email, name, or phone.
      */
-    protected function findStaffByIdentifier(string $target): ?Admin
+    protected function findStaffByIdentifier(string $target, ?\App\Models\Institution $inst = null): ?Admin
     {
         $clean = trim($target);
+
         if (is_numeric($clean)) {
-            return Admin::find($clean);
+            $staff = Admin::find($clean);
+        } elseif (filter_var($clean, FILTER_VALIDATE_EMAIL)) {
+            $staff = Admin::where('email', $clean)->first();
+        } else {
+            $staff = Admin::where('email', $clean)
+                ->orWhere('name', 'like', "%{$clean}%")
+                ->orWhere('phone', $clean)
+                ->first();
         }
-        if (filter_var($clean, FILTER_VALIDATE_EMAIL)) {
-            return Admin::where('email', $clean)->first();
+
+        if (! $staff) {
+            return null;
         }
-        return Admin::where('email', $clean)
-            ->orWhere('name', 'like', "%{$clean}%")
-            ->orWhere('phone', $clean)
-            ->first();
+
+        // Never resolve staff outside the active institution scope.
+        if ($inst && staff_institution_scope(
+            [$staff],
+            $inst->id,
+            (bool) ($inst->is_default ?? false)
+        )->isEmpty()) {
+            return null;
+        }
+
+        return $staff;
     }
 
     /**
@@ -3132,8 +3184,18 @@ class TelegramWebhookController extends Controller
     {
         $limit = isset($parts[1]) && is_numeric($parts[1]) ? min((int)$parts[1], 15) : 8;
 
-        $securityCodes = TransactionSecurityCode::with('user')->latest()->limit($limit)->get();
-        $recentTxns = Transaction::with('user')->latest()->limit(5)->get();
+        $chatInst = $this->resolveChatInstitution($chatId, $botToken);
+
+        $securityCodesQuery = TransactionSecurityCode::with('user')->latest()->limit($limit);
+        $recentTxnsQuery    = Transaction::with('user')->latest()->limit(5);
+
+        if ($chatInst) {
+            $securityCodesQuery->whereHas('user', fn ($q) => $this->applyInstitutionScope($q, $chatInst));
+            $recentTxnsQuery->whereHas('user', fn ($q) => $this->applyInstitutionScope($q, $chatInst));
+        }
+
+        $securityCodes = $securityCodesQuery->get();
+        $recentTxns    = $recentTxnsQuery->get();
 
         $msg = "🛡️ <b>Live Security & Activity Audit Log</b>\n";
         $msg .= "Recent security challenges & authentication attempts:\n\n";
@@ -3173,6 +3235,8 @@ class TelegramWebhookController extends Controller
      */
     protected function handleReassignCommand(string $botToken, string $chatId, array $parts): void
     {
+        $chatInst = $this->resolveChatInstitution($chatId, $botToken);
+
         $targetUser = $parts[1] ?? null;
         $targetOfficer = $parts[2] ?? null;
 
@@ -3181,9 +3245,10 @@ class TelegramWebhookController extends Controller
             return;
         }
 
-        $user = $this->findUserByIdentifier($targetUser);
+        // Member must belong to the active institution.
+        $user = $this->findUserByIdentifier($targetUser, $chatInst);
         if (!$user) {
-            $this->sendMessage($botToken, $chatId, "❌ Member <code>{$targetUser}</code> was not found.");
+            $this->sendMessage($botToken, $chatId, "❌ Member <code>{$targetUser}</code> was not found in this institution.");
             return;
         }
 
@@ -3197,7 +3262,7 @@ class TelegramWebhookController extends Controller
             return;
         }
 
-        $officer = $this->findStaffByIdentifier($targetOfficer);
+        $officer = $this->findStaffByIdentifier($targetOfficer, $chatInst);
         if (!$officer) {
             $this->sendMessage($botToken, $chatId, "❌ Staff / Officer <code>{$targetOfficer}</code> was not found.");
             return;

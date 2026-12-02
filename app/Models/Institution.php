@@ -311,17 +311,34 @@ class Institution extends Model
      */
     public function baseUrl(): string
     {
-        $appUrl = config('app.url');
-
-        if ($this->is_default) {
-            return $appUrl;
+        // 1. Explicit custom domain always wins.
+        if (! empty($this->custom_domain)) {
+            $domain = preg_replace('#^https?://#', '', trim((string) $this->custom_domain));
+            $domain = rtrim($domain, '/');
+            if ($domain !== '' && str_contains($domain, '.')) {
+                return 'https://' . $domain;
+            }
         }
 
+        $appUrl = config('app.url') ?: url('/');
         $parsed = parse_url($appUrl);
         $scheme = $parsed['scheme'] ?? 'https';
         $host   = $parsed['host']   ?? 'frontfieldcu.pro';
+        $parts  = explode('.', $host);
 
-        return "{$scheme}://{$this->slug}.{$host}";
+        // 2. Root domain / localhost (e.g. frontfieldcu.pro, localhost):
+        //    the default institution keeps it; secondary institutions get a subdomain.
+        if (count($parts) <= 2) {
+            return $this->is_default ? $appUrl : "{$scheme}://{$this->slug}.{$host}";
+        }
+
+        // 3. Subdomain deployment (e.g. frontfieldcu.onrender.com):
+        //    always rebuild as {slug}.{rootDomain} so the URL is correct no matter
+        //    which institution's service happened to render the link.
+        array_shift($parts);
+        $root = implode('.', $parts);
+
+        return "{$scheme}://{$this->slug}.{$root}";
     }
 
     /**

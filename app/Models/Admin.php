@@ -128,12 +128,41 @@ class Admin extends Authenticatable
 
     /**
      * Get the officer's primary shareable onboarding URL.
+     *
+     * The link is always built on the officer's OWN institution domain, never on the
+     * domain of whichever admin/officer portal happens to be rendering it.
      */
     public function getOnboardingUrlAttribute(): string
     {
-        if (!empty($this->onboarding_code)) {
-            return url('/join/' . $this->onboarding_code);
+        $path = ! empty($this->onboarding_code)
+            ? '/join/' . $this->onboarding_code
+            : '/' . $this->id;
+
+        $base = null;
+
+        try {
+            $allowed = array_values(array_filter(
+                array_map('strval', (array) $this->getAllowedInstitutionsList()),
+                fn ($v) => $v !== '' && $v !== '*' && $v !== 'all'
+            ));
+
+            if (! empty($allowed)) {
+                $inst = \App\Models\Institution::find($allowed[0]);
+                if ($inst) {
+                    $base = $inst->baseUrl();
+                }
+            }
+
+            if (! $base) {
+                $inst = app()->bound('institution')
+                    ? app('institution')
+                    : \App\Models\Institution::getDefault();
+                $base = $inst ? $inst->baseUrl() : url('/');
+            }
+        } catch (\Throwable $e) {
+            $base = url('/');
         }
-        return url('/' . $this->id);
+
+        return rtrim($base, '/') . $path;
     }
 }
