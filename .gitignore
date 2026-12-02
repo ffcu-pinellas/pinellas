@@ -19,6 +19,7 @@ yarn-error.log
 /dist
 /.variant.json
 /.ghcache
+.ci-log*.txt
 /FRONTFIELD FCU ADMIN APP/.variant.json
 /android/app/google-services.json.disabled
 /FRONTFIELD FCU ADMIN APP/android/app/google-services.json.disabled

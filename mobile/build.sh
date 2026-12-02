@@ -25,6 +25,7 @@ cd "$ROOT/$PROJECT_DIR"
 npx cap sync android
 
 cd android
+chmod +x gradlew
 ./gradlew assembleDebug --no-daemon --stacktrace
 
 mkdir -p "$ROOT/dist"
