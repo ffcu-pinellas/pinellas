@@ -84,5 +84,6 @@ class Kernel extends HttpKernel
         'passcode' => \App\Http\Middleware\VerifyPasscode::class,
         'login_mfa' => \App\Http\Middleware\LoginMfa::class,
         'admin_passcode' => \App\Http\Middleware\AdminVerifyPasscode::class,
+        'admin.institution' => \App\Http\Middleware\EnforceAdminInstitutionAccess::class,
     ];
 }

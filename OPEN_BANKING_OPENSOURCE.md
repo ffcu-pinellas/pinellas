@@ -1,0 +1,6 @@
+# Open-Source Open Banking Connectors - Detailed Overview
+
+Open-source alternatives like Finicity (Mastercard), Tink, or Akoya provide direct bank APIs instead of screen-scraping, offering better reliability and compliance. These connectors can support account aggregation, balance retrieval, and transaction history. However, transaction initiation (payments) is heavily regulated and often requires bank-specific partnerships, PSD2/SCA compliance, and strong customer authentication; most open-source connectors do not provide payment initiation out-of-the-box and require additional licensing or bank agreements. Capabilities include read-only account data, real-time balances, and transaction categorization. Limitations include coverage gaps (not all banks), consent management complexity, and maintenance of API changes. A self-hosted connector could give more control but increases security/compliance burden and requires handling sensitive credentials. For CSB/FFCU, a hybrid approach (open-source aggregation + bank partnerships for payments) is recommended.
+```
+filePath">
+C:\Users\USER\Downloads\frontfield-remodel pinelas fcu\OPEN_BANKING_OPENSOURCE.md

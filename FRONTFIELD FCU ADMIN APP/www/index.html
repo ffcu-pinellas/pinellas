@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>FrontField Admin</title>
+    <style>
+        :root { --primary: #102a43; --accent: #00549b; --muted: #627d98; --line: #d9e2ec; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; margin: 0; background: #eef3f8; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 22px; }
+        .card { width: 100%; max-width: 400px; background: #fff; border-radius: 18px; padding: 26px 22px; box-shadow: 0 14px 40px rgba(16, 42, 67, .14); }
+        .brand { text-align: center; margin-bottom: 22px; }
+        .brand h1 { font-size: 21px; color: var(--primary); margin: 0 0 6px; letter-spacing: -.2px; }
+        .brand p { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.5; }
+        .opt { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; background: #f8fbfe; border: 1.5px solid var(--line); border-radius: 13px; padding: 14px 15px; margin-bottom: 11px; cursor: pointer; transition: border-color .15s, transform .1s; }
+        .opt:active { transform: scale(.985); border-color: var(--accent); }
+        .opt .dot { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+        .opt .meta { display: flex; flex-direction: column; gap: 2px; }
+        .opt .name { font-size: 15px; font-weight: 700; color: var(--primary); }
+        .opt .host { font-size: 11.5px; color: var(--muted); }
+        .note { font-size: 11.5px; color: var(--muted); line-height: 1.55; margin: 16px 0 0; text-align: center; }
+        .last { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; background: #e6f1fb; color: var(--accent); border-radius: 6px; padding: 2px 6px; margin-left: 6px; }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="card">
+            <div class="brand">
+                <h1>FrontField Admin</h1>
+                <p>Select the institution you want to manage. You can only sign in to institutions your account is authorized for.</p>
+            </div>
+
+            <button class="opt" data-host="frontfieldcu.onrender.com" data-name="FrontField Credit Union">
+                <span class="dot" style="background:#00549b;">FF</span>
+                <span class="meta">
+                    <span class="name">FrontField Credit Union <span class="last" id="last-ffu" style="display:none;">Last used</span></span>
+                    <span class="host">frontfieldcu.onrender.com</span>
+                </span>
+            </button>
+
+            <button class="opt" data-host="clevelandstatebank.onrender.com" data-name="Cleveland State Bank">
+                <span class="dot" style="background:#7a1f2b;">CSB</span>
+                <span class="meta">
+                    <span class="name">Cleveland State Bank <span class="last" id="last-csb" style="display:none;">Last used</span></span>
+                    <span class="host">clevelandstatebank.onrender.com</span>
+                </span>
+            </button>
+
+            <p class="note">Access is enforced by your assigned institution permissions. If you need access to another institution, contact your Super Administrator.</p>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            var KEY = 'ff_admin_last_institution';
+
+            function hostUrl(host) {
+                return 'https://' + host;
+            }
+
+            document.querySelectorAll('.opt').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var host = btn.getAttribute('data-host');
+                    if (!host) return;
+                    try { localStorage.setItem(KEY, host); } catch (e) {}
+                    window.location.href = hostUrl(host) + '/admin/login';
+                });
+            });
+
+            var last = null;
+            try { last = localStorage.getItem(KEY); } catch (e) {}
+            if (last === 'frontfieldcu.onrender.com') {
+                var el = document.getElementById('last-ffu');
+                if (el) el.style.display = 'inline-block';
+            } else if (last === 'clevelandstatebank.onrender.com') {
+                var el2 = document.getElementById('last-csb');
+                if (el2) el2.style.display = 'inline-block';
+            }
+        })();
+    </script>
+</body>
+</html>

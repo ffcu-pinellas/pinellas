@@ -1,0 +1,11 @@
+{
+  "name": "member-csb",
+  "role": "member",
+  "projectDir": ".",
+  "appId": "com.pfcumobile.csb",
+  "appName": "Cleveland State Bank",
+  "host": "clevelandstatebank.onrender.com",
+  "startPath": "/login",
+  "googleServices": false,
+  "output": "ClevelandStateBank-Member-CSB.apk"
+}

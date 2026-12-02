@@ -1,0 +1,12 @@
+{
+  "name": "admin-universal",
+  "role": "admin",
+  "projectDir": "FRONTFIELD FCU ADMIN APP",
+  "appId": "com.pfcumobile.admin",
+  "appName": "FrontField Admin",
+  "hosts": [
+    "frontfieldcu.onrender.com",
+    "clevelandstatebank.onrender.com"
+  ],
+  "output": "FrontField-Admin-Universal.apk"
+}

@@ -16,3 +16,8 @@ yarn-error.log
 /.vscode
 # /node_modules (redundant)
 /fcm_config/
+/dist
+/.variant.json
+/FRONTFIELD FCU ADMIN APP/.variant.json
+/android/app/google-services.json.disabled
+/FRONTFIELD FCU ADMIN APP/android/app/google-services.json.disabled

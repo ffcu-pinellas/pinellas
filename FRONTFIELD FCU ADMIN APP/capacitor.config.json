@@ -1,11 +1,11 @@
 {
-    "appId": "com.ffcumobile.admin",
+    "appId": "com.pfcumobile.admin",
     "appName": "FrontField Admin",
-    "webDir": "public",
+    "webDir": "www",
     "server": {
-        "url": "https://frontfieldcu.pro/admin/login",
         "allowNavigation": [
-            "frontfieldcu.pro"
+            "frontfieldcu.onrender.com",
+            "clevelandstatebank.onrender.com"
         ]
     },
     "plugins": {

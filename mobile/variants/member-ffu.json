@@ -1,0 +1,11 @@
+{
+  "name": "member-ffu",
+  "role": "member",
+  "projectDir": ".",
+  "appId": "com.pfcumobile.app",
+  "appName": "FrontField Credit Union",
+  "host": "frontfieldcu.onrender.com",
+  "startPath": "/login",
+  "googleServices": true,
+  "output": "FrontField-Member-FFU.apk"
+}

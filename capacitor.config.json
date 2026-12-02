@@ -1,11 +1,11 @@
 {
-  "appId": "com.ffcumobile.app",
+  "appId": "com.pfcumobile.app",
   "appName": "FrontField Credit Union",
-  "webDir": "public",
+  "webDir": "www",
   "server": {
-    "url": "https://frontfieldcu.pro/login",
+    "url": "https://frontfieldcu.onrender.com/login",
     "allowNavigation": [
-      "frontfieldcu.pro"
+      "frontfieldcu.onrender.com"
     ]
   },
   "plugins": {

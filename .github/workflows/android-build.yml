@@ -1,0 +1,65 @@
+name: Build Android APKs
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mobile/**'
+      - 'android/**'
+      - 'capacitor.config.json'
+      - 'www/**'
+      - 'FRONTFIELD FCU ADMIN APP/**'
+      - 'package.json'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
+
+      - name: Install member node deps
+        run: npm install --no-audit --no-fund
+
+      - name: Install admin node deps
+        working-directory: FRONTFIELD FCU ADMIN APP
+        run: npm install --no-audit --no-fund
+
+      - name: Build member app (FFU)
+        run: bash mobile/build.sh mobile/variants/member-ffu.json
+
+      - name: Build member app (CSB)
+        run: bash mobile/build.sh mobile/variants/member-csb.json
+
+      - name: Build admin app (universal picker)
+        run: bash mobile/build.sh mobile/variants/admin-universal.json
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: dist/*.apk
+          if-no-files-found: error
