@@ -4,10 +4,11 @@
  *
  * Usage: node mobile/scripts/apply-variant.mjs mobile/variants/<variant>.json
  *
- * It rewrites:
- *   - capacitor.config.json  (appId / appName / server.url + allowNavigation / webDir)
+ * Rewrites:
+ *   - capacitor.config.json   (appId / appName / server.url + allowNavigation / webDir)
  *   - android/app/build.gradle (applicationId)
- *   - android/app/src/main/res/values/strings.xml (app_name / package_name / custom_url_scheme)
+ *   - android/app/src/main/res/values/strings.xml
+ *   - android/app/src/main/res/** (per-institution branding: splash + launcher icons)
  *   - android/app/google-services.json (disabled when the variant has no Firebase app)
  */
 import fs from 'node:fs';
@@ -24,6 +25,7 @@ const variant = JSON.parse(fs.readFileSync(path.resolve(variantPath), 'utf8'));
 
 const projectDir = path.resolve(root, variant.projectDir || '.');
 const androidDir = path.join(projectDir, 'android');
+const resDir = path.join(androidDir, 'app', 'src', 'main', 'res');
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const writeJson = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + '\n');
@@ -33,6 +35,17 @@ const mustExist = (p) => {
         process.exit(1);
     }
 };
+
+function copyDir(src, dest) {
+    if (!fs.existsSync(src)) return;
+    fs.mkdirSync(dest, { recursive: true });
+    for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+        const s = path.join(src, entry.name);
+        const d = path.join(dest, entry.name);
+        if (entry.isDirectory()) copyDir(s, d);
+        else fs.copyFileSync(s, d);
+    }
+}
 
 /* 1. Capacitor config ---------------------------------------------------- */
 const configPath = path.join(projectDir, 'capacitor.config.json');
@@ -68,7 +81,7 @@ gradle = gradle.replace(/applicationId\s+"[^"]+"/, `applicationId "${variant.app
 fs.writeFileSync(gradlePath, gradle);
 
 /* 3. strings.xml --------------------------------------------------------- */
-const stringsPath = path.join(androidDir, 'app', 'src', 'main', 'res', 'values', 'strings.xml');
+const stringsPath = path.join(resDir, 'values', 'strings.xml');
 mustExist(stringsPath);
 let strings = fs.readFileSync(stringsPath, 'utf8');
 const setString = (name, value) => {
@@ -85,7 +98,24 @@ setString('package_name', variant.appId);
 setString('custom_url_scheme', variant.appId);
 fs.writeFileSync(stringsPath, strings);
 
-/* 4. google-services.json ------------------------------------------------ */
+/* 4. Per-institution branding (splash + launcher icons) ------------------ */
+if (variant.brand) {
+    const brandRes = path.join(root, 'mobile', 'branding', variant.brand, 'res');
+    if (!fs.existsSync(brandRes)) {
+        console.error(`[variant] Missing branding assets: ${brandRes}`);
+        process.exit(1);
+    }
+    copyDir(brandRes, resDir);
+    console.log(`[variant] Applied branding: ${variant.brand}`);
+
+    // Optional branded fallback page assets (logo used by www/index.html)
+    const brandWww = path.join(root, 'mobile', 'branding', variant.brand, 'www');
+    if (fs.existsSync(brandWww)) {
+        copyDir(brandWww, path.join(projectDir, 'www'));
+    }
+}
+
+/* 5. google-services.json ------------------------------------------------ */
 const gsPath = path.join(androidDir, 'app', 'google-services.json');
 if (variant.googleServices === false && fs.existsSync(gsPath)) {
     const disabled = gsPath + '.disabled';
@@ -94,7 +124,7 @@ if (variant.googleServices === false && fs.existsSync(gsPath)) {
     console.log('[variant] google-services.json disabled (no Firebase app for this package).');
 }
 
-/* 5. Keep the resolved variant next to the project for the build script -- */
+/* 6. Keep the resolved variant next to the project for the build script -- */
 writeJson(path.join(projectDir, '.variant.json'), variant);
 
 console.log(

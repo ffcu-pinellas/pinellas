@@ -4,7 +4,7 @@
 	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1">
 	<meta name="description" content="@yield('meta_description')" />
 	<meta name="keywords" content="@yield('meta_keywords')" />
-	<meta name="viewport" content="initial-scale=1.0001" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 	<meta http-equiv="X-UA-Compatible" content="IE=edge" />
 	<link rel="canonical" href="{{ url()->current() }}" />
 	<title>@yield('title') - {{ setting('site_title', 'global') ?? 'FrontField Credit Union' }}</title>

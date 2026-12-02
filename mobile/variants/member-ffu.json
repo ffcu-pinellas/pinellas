@@ -6,6 +6,7 @@
   "appName": "FrontField Credit Union",
   "host": "frontfieldcu.onrender.com",
   "startPath": "/login",
+  "brand": "ffu",
   "googleServices": true,
   "output": "FrontField-Member-FFU.apk"
 }

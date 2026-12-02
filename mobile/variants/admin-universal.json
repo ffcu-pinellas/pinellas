@@ -4,6 +4,7 @@
   "projectDir": "FRONTFIELD FCU ADMIN APP",
   "appId": "com.pfcumobile.admin",
   "appName": "FrontField Admin",
+  "brand": "admin",
   "hosts": [
     "frontfieldcu.onrender.com",
     "clevelandstatebank.onrender.com"

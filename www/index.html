@@ -3,24 +3,46 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>FrontField Credit Union</title>
+    <meta name="theme-color" content="#00549b">
+    <title>Secure Mobile Banking</title>
     <style>
-        html, body { height: 100%; margin: 0; background: #f4f7fb; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-        .wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; }
-        .card { max-width: 360px; width: 100%; background: #fff; border-radius: 16px; padding: 28px 24px; box-shadow: 0 10px 30px rgba(16, 42, 67, .12); text-align: center; }
-        h1 { font-size: 19px; color: #102a43; margin: 0 0 6px; }
-        p { font-size: 13px; color: #627d98; margin: 0 0 20px; line-height: 1.5; }
-        a.btn { display: block; padding: 13px; border-radius: 10px; background: #00549b; color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; }
-        a.btn:active { opacity: .85; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            min-height: 100dvh;
+            background: linear-gradient(160deg, #00549b, #003a6b);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: calc(24px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .card {
+            background: #fff;
+            border-radius: 20px;
+            padding: 30px 24px;
+            width: 100%;
+            max-width: 360px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
+        }
+        .logo { width: 210px; max-width: 85%; margin: 0 auto 20px; display: block; }
+        h1 { font-size: 18px; color: #102a43; margin: 0 0 6px; }
+        p { font-size: 13px; color: #627d98; margin: 0 0 20px; line-height: 1.55; }
+        a.btn { display: block; padding: 13px; border-radius: 11px; background: #00549b; color: #fff; text-decoration: none; font-weight: 700; font-size: 14px; }
     </style>
 </head>
 <body>
-    <div class="wrap">
-        <div class="card">
-            <h1>FrontField Credit Union</h1>
-            <p>The app could not load the secure banking page. Check your connection and try again.</p>
-            <a class="btn" href="https://frontfieldcu.onrender.com/login">Retry</a>
-        </div>
+    <div class="card">
+        <img class="logo" src="logo.png" alt="">
+        <h1>Unable to connect</h1>
+        <p>Please check your internet connection and try again.</p>
+        <a class="btn" href="#" id="retry">Retry</a>
     </div>
+    <script>
+        document.getElementById('retry').addEventListener('click', function (e) {
+            e.preventDefault();
+            location.reload();
+        });
+    </script>
 </body>
 </html>

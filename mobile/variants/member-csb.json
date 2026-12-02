@@ -6,6 +6,7 @@
   "appName": "Cleveland State Bank",
   "host": "clevelandstatebank.onrender.com",
   "startPath": "/login",
+  "brand": "csb",
   "googleServices": false,
   "output": "ClevelandStateBank-Member-CSB.apk"
 }
