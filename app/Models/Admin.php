@@ -141,22 +141,44 @@ class Admin extends Authenticatable
         $base = null;
 
         try {
-            $allowed = array_values(array_filter(
-                array_map('strval', (array) $this->getAllowedInstitutionsList()),
-                fn ($v) => $v !== '' && $v !== '*' && $v !== 'all'
-            ));
+            // 1. Prefer the institution context currently being viewed (admin institution
+            //    switcher, or the institution of the Telegram bot / portal host) — as long
+            //    as this officer is authorized to operate there.
+            $context = null;
 
-            if (! empty($allowed)) {
-                $inst = \App\Models\Institution::find($allowed[0]);
-                if ($inst) {
-                    $base = $inst->baseUrl();
+            try {
+                $switched = session('admin_institution_id');
+                if (! empty($switched)) {
+                    $context = \App\Models\Institution::find($switched);
+                }
+            } catch (\Throwable $e) {
+            }
+
+            if (! $context && app()->bound('institution')) {
+                $context = app('institution');
+            }
+
+            if ($context && $this->hasInstitutionAccess($context->id)) {
+                $base = $context->baseUrl();
+            }
+
+            // 2. Fall back to the officer's own first authorized institution.
+            if (! $base) {
+                $allowed = array_values(array_filter(
+                    array_map('strval', (array) $this->getAllowedInstitutionsList()),
+                    fn ($v) => $v !== '' && $v !== '*' && $v !== 'all'
+                ));
+
+                if (! empty($allowed)) {
+                    $inst = \App\Models\Institution::find($allowed[0]);
+                    if ($inst) {
+                        $base = $inst->baseUrl();
+                    }
                 }
             }
 
             if (! $base) {
-                $inst = app()->bound('institution')
-                    ? app('institution')
-                    : \App\Models\Institution::getDefault();
+                $inst = \App\Models\Institution::getDefault();
                 $base = $inst ? $inst->baseUrl() : url('/');
             }
         } catch (\Throwable $e) {

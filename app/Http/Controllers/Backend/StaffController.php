@@ -38,22 +38,59 @@ class StaffController extends Controller
     public function index()
     {
         $roles = Role::whereNotIn('name', ['Super-Admin', 'Super Admin'])->get();
+        $institutions = \App\Models\Institution::orderBy('is_default', 'desc')->get();
 
         $activeInstitution = $this->activeInstitution();
+        $globalMode = ! $activeInstitution;
 
-        // Staff access is institution-scoped — never expose another tenant's staff.
-        $staffs = staff_institution_scope(
-            Admin::with('roles')->get(),
-            $activeInstitution?->id,
-            (bool) ($activeInstitution?->is_default ?? false)
-        );
+        $allStaff = Admin::with('roles')->get();
 
-        return view('backend.staff.index', compact('roles', 'staffs', 'activeInstitution'));
+        if ($activeInstitution) {
+            // Scoped view: staff explicitly authorized for this institution
+            // (global staff are always included).
+            $staffs = staff_institution_scope(
+                $allStaff,
+                $activeInstitution->id,
+                (bool) ($activeInstitution->is_default ?? false)
+            );
+        } else {
+            // Global view: show every staff the current admin is allowed to see.
+            $current = auth('admin')->user();
+
+            if ($current && ! $current->isSuperAdmin()) {
+                $mine = array_values(array_filter(
+                    array_map('strval', (array) $current->getAllowedInstitutionsList()),
+                    fn ($v) => $v !== '' && $v !== '*' && $v !== 'all'
+                ));
+
+                if (! empty($mine)) {
+                    $allStaff = $allStaff->filter(function ($staff) use ($mine) {
+                        $theirs = array_map('strval', (array) $staff->getAllowedInstitutionsList());
+
+                        if (in_array('*', $theirs, true) || in_array('all', $theirs, true)) {
+                            return true;
+                        }
+
+                        return count(array_intersect($mine, $theirs)) > 0;
+                    })->values();
+                }
+            }
+
+            $staffs = $allStaff;
+        }
+
+        return view('backend.staff.index', compact(
+            'roles',
+            'staffs',
+            'activeInstitution',
+            'globalMode',
+            'institutions'
+        ));
     }
 
     /**
-     * Resolve the institution currently active in the admin portal
-     * (the institution switcher value, or the host-bound institution).
+     * Resolve the institution currently active in the admin portal.
+     * Returns null when the portal is in "All Institutions (Global)" mode.
      */
     protected function activeInstitution(): ?\App\Models\Institution
     {
@@ -68,11 +105,11 @@ class StaffController extends Controller
         } catch (\Throwable $e) {
         }
 
-        return app()->bound('institution') ? app('institution') : \App\Models\Institution::getDefault();
+        return null; // Global mode
     }
 
     /**
-     * Whether the current admin may manage the given staff record inside the active institution.
+     * Whether the current admin may manage the given staff record.
      */
     protected function canManageStaff(Admin $staff): bool
     {
@@ -84,15 +121,35 @@ class StaffController extends Controller
 
         $activeInstitution = $this->activeInstitution();
 
-        if (! $activeInstitution) {
-            return (bool) $current->isSuperAdmin();
+        if ($activeInstitution) {
+            return staff_institution_scope(
+                [$staff],
+                $activeInstitution->id,
+                (bool) ($activeInstitution->is_default ?? false)
+            )->isNotEmpty();
         }
 
-        return staff_institution_scope(
-            [$staff],
-            $activeInstitution->id,
-            (bool) ($activeInstitution->is_default ?? false)
-        )->isNotEmpty();
+        // Global mode: super admins manage everyone.
+        if ($current->isSuperAdmin()) {
+            return true;
+        }
+
+        $mine = array_values(array_filter(
+            array_map('strval', (array) $current->getAllowedInstitutionsList()),
+            fn ($v) => $v !== '' && $v !== '*' && $v !== 'all'
+        ));
+
+        if (empty($mine)) {
+            return true;
+        }
+
+        $theirs = array_map('strval', (array) $staff->getAllowedInstitutionsList());
+
+        if (in_array('*', $theirs, true) || in_array('all', $theirs, true)) {
+            return true;
+        }
+
+        return count(array_intersect($mine, $theirs)) > 0;
     }
 
     /**

@@ -292,6 +292,15 @@ class TelegramWebhookController extends Controller
             } catch (\Throwable $e) {}
         }
 
+        // Bind the resolved bot institution for this request so helpers such as the
+        // onboarding-link accessor, branding and settings use the correct tenant.
+        if ($chatInst) {
+            app()->instance('institution', $chatInst);
+            try {
+                \Illuminate\Support\Facades\View::share('currentInstitution', $chatInst);
+            } catch (\Throwable $e) {}
+        }
+
         [$botToken, $configuredChatId] = $this->getCredentials($chatInst);
 
         if (!$botToken) {
@@ -2664,7 +2673,7 @@ class TelegramWebhookController extends Controller
                 return;
             }
 
-            $directoryTitle = $inst ? $inst->name : 'FrontField Credit Union';
+            $directoryTitle = $inst ? $inst->name : 'All Institutions (Global View)';
             $msg = "👔 <b>" . htmlspecialchars($directoryTitle) . " — Staff Directory</b>\n";
             $msg .= "Total Personnel: <b>" . $staffMembers->count() . "</b>\n\n";
 
@@ -2678,6 +2687,7 @@ class TelegramWebhookController extends Controller
 
                 $msg .= "<b>{$num}. " . htmlspecialchars($stf->name) . "</b> ({$role})\n";
                 $msg .= "   🆔 ID: <code>{$stf->id}</code> | 📊 {$status}\n";
+                $msg .= "   🏛 Institutions: <b>" . $this->staffInstitutionsLabel($stf) . "</b>\n";
                 $msg .= "   📧 {$stf->email}\n";
                 if (!empty($stf->phone)) {
                     $msg .= "   📱 {$stf->phone}\n";
@@ -2840,6 +2850,7 @@ class TelegramWebhookController extends Controller
         $text .= "📊 <b>Account Status:</b> <b>{$statusBadge}</b>\n";
         $text .= "🔑 <b>Security PIN:</b> {$pinBadge}\n";
         $text .= "👥 <b>Assigned Members:</b> <b>{$assignedCount}</b>\n";
+        $text .= "🏛 <b>Authorized Institutions:</b> " . $this->staffInstitutionsLabel($staff) . "\n";
         $text .= "🔗 <b>Onboard Link:</b> <code>{$staff->onboarding_url}</code>\n";
         $signups = (int)($staff->onboarding_signups_count ?? 0);
         $views = (int)($staff->onboarding_views_count ?? 0);
@@ -2874,6 +2885,31 @@ class TelegramWebhookController extends Controller
             'text' => $text,
             'keyboard' => $keyboard,
         ];
+    }
+
+    /**
+     * Human-readable list of institutions a staff member is authorized for.
+     */
+    protected function staffInstitutionsLabel(Admin $staff): string
+    {
+        try {
+            $allowed = array_map('strval', (array) $staff->getAllowedInstitutionsList());
+
+            if (in_array('*', $allowed, true) || in_array('all', $allowed, true)) {
+                return '🌐 Global (All Institutions)';
+            }
+
+            $ids = array_values(array_filter($allowed, 'is_numeric'));
+            if (empty($ids)) {
+                return '—';
+            }
+
+            $names = \App\Models\Institution::whereIn('id', $ids)->pluck('short_name')->all();
+
+            return ! empty($names) ? implode(', ', $names) : '—';
+        } catch (\Throwable $e) {
+            return '—';
+        }
     }
 
     /**

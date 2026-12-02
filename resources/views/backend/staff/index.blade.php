@@ -22,6 +22,12 @@
         </div>
 
         <div class="container-fluid">
+            @if(!empty($globalMode))
+                <div class="alert alert-info d-flex align-items-center mb-3" role="alert">
+                    <i data-lucide="globe" style="width:16px;height:16px;" class="me-2"></i>
+                    {{ __('Global view — showing staff from all banking institutions. Use the institution switcher to filter; the Institutions column shows what each staff member can access.') }}
+                </div>
+            @endif
             <div class="row">
 
                 <div class="col-xl-12">
@@ -34,6 +40,7 @@
                                         <th scope="col">{{ __('Name') }}</th>
                                         <th scope="col">{{ __('Email') }}</th>
                                         <th scope="col">{{ __('Role') }}</th>
+                                        <th scope="col">{{ __('Institutions') }}</th>
                                         <th scope="col">{{ __('Onboarding Link') }}</th>
                                         <th scope="col">{{ __('Security Gate') }}</th>
                                         <th scope="col">{{ __('Action') }}</th>
@@ -48,6 +55,25 @@
                                             <td>{{ $staff->email }}</td>
                                             <td><strong
                                                     class="site-badge primary">{{ $staff->getRoleNames()->first() }}</strong>
+                                            </td>
+                                            <td>
+                                                @php
+                                                    $stfAllowed = array_map('strval', (array) $staff->getAllowedInstitutionsList());
+                                                    $stfGlobal = in_array('*', $stfAllowed, true) || in_array('all', $stfAllowed, true);
+                                                    $stfInstIds = $stfGlobal ? [] : array_values(array_filter($stfAllowed, 'is_numeric'));
+                                                    $stfInsts = !empty($stfInstIds)
+                                                        ? \App\Models\Institution::whereIn('id', $stfInstIds)->get()
+                                                        : collect();
+                                                @endphp
+                                                @if($stfGlobal)
+                                                    <span class="site-badge success">{{ __('Global') }}</span>
+                                                @elseif($stfInsts->isNotEmpty())
+                                                    @foreach($stfInsts as $si)
+                                                        <span class="site-badge primary" style="background-color: {{ $si->primary_color }};">{{ $si->short_name }}</span>
+                                                    @endforeach
+                                                @else
+                                                    <span class="text-muted" style="font-size: 11px;">&mdash;</span>
+                                                @endif
                                             </td>
                                             <td>
                                                 @if($staff->hasAnyRole(['Account Officer', 'Account-Officer']))
@@ -107,7 +133,7 @@
                                             </td>
                                         </tr>
                                     @empty
-                                    <td colspan="5" class="text-cener">{{ __('No Data Found!') }}</td>
+                                    <td colspan="7" class="text-cener">{{ __('No Data Found!') }}</td>
                                     @endforelse
                                     </tbody>
                                 </table>

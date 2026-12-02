@@ -428,15 +428,10 @@ if (! function_exists('staff_institution_scope')) {
 
         $id = (string) $institutionId;
 
-        return $collection->filter(function ($admin) use ($id, $institutionIsDefault) {
+        return $collection->filter(function ($admin) use ($id) {
             try {
-                $raw = trim((string) ($admin->allowed_institutions ?? ''));
-
-                // No explicit institution access recorded → legacy = default institution only.
-                if ($raw === '' || $raw === '[]') {
-                    return $institutionIsDefault;
-                }
-
+                // NULL / empty / [] is GLOBAL access — same semantics as
+                // Admin::getAllowedInstitutionsList() — so global staff appear in every institution.
                 $allowed = array_map('strval', (array) $admin->getAllowedInstitutionsList());
 
                 if (in_array('*', $allowed, true) || in_array('all', $allowed, true)) {
