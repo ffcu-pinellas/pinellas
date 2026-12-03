@@ -1,21 +1,21 @@
 {
-  "name": "member-csb",
-  "role": "member",
-  "projectDir": ".",
-  "appId": "com.pfcumobile.csb",
-  "appName": "Cleveland State Bank",
-  "host": "clevelandstatebank.onrender.com",
-  "startPath": "/login",
-  "brand": "csb",
-  "googleServices": false,
-  "theme": {
-    "primary": "#c8232c",
-    "primaryDark": "#8f141c",
-    "accent": "#1b325f",
-    "splashBg": "#c8232c",
-    "spinnerColor": "#ffffff",
-    "orgName": "Cleveland State Bank",
-    "tagline": "Member FDIC · Equal Housing Lender"
-  },
-  "output": "ClevelandStateBank-Member-CSB.apk"
+    "name":  "member-csb",
+    "role":  "member",
+    "projectDir":  ".",
+    "appId":  "com.pfcumobile.csb",
+    "appName":  "Cleveland State Bank",
+    "host":  "clevelandstatebank.onrender.com",
+    "startPath":  "/login",
+    "brand":  "csb",
+    "googleServices":  true,
+    "theme":  {
+                  "primary":  "#c8232c",
+                  "primaryDark":  "#8f141c",
+                  "accent":  "#1b325f",
+                  "splashBg":  "#c8232c",
+                  "spinnerColor":  "#ffffff",
+                  "orgName":  "Cleveland State Bank",
+                  "tagline":  "Member FDIC · Equal Housing Lender"
+              },
+    "output":  "ClevelandStateBank-Member-CSB.apk"
 }
