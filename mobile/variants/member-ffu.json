@@ -8,5 +8,14 @@
   "startPath": "/login",
   "brand": "ffu",
   "googleServices": true,
+  "theme": {
+    "primary": "#00549b",
+    "primaryDark": "#003a6b",
+    "accent": "#00a878",
+    "splashBg": "#00549b",
+    "spinnerColor": "#ffffff",
+    "orgName": "FrontField Credit Union",
+    "tagline": "Federally Insured by NCUA"
+  },
   "output": "FrontField-Member-FFU.apk"
 }

@@ -1,0 +1,21 @@
+{
+  "name": "admin-csb",
+  "role": "admin-remote",
+  "projectDir": "FRONTFIELD FCU ADMIN APP",
+  "appId": "com.pfcumobile.admin.csb",
+  "appName": "CSB Admin",
+  "host": "clevelandstatebank.onrender.com",
+  "startPath": "/admin/login",
+  "brand": "admin-csb",
+  "googleServices": false,
+  "theme": {
+    "primary": "#991b22",
+    "primaryDark": "#4a0b10",
+    "accent": "#c8232c",
+    "splashBg": "#261418",
+    "spinnerColor": "#ffffff",
+    "orgName": "CSB Staff Admin",
+    "tagline": "Cleveland State Bank Operations"
+  },
+  "output": "ClevelandStateBank-Admin-CSB.apk"
+}

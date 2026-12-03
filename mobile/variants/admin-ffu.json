@@ -1,0 +1,21 @@
+{
+  "name": "admin-ffu",
+  "role": "admin-remote",
+  "projectDir": "FRONTFIELD FCU ADMIN APP",
+  "appId": "com.pfcumobile.admin.ffu",
+  "appName": "FrontField Admin",
+  "host": "frontfieldcu.onrender.com",
+  "startPath": "/admin/login",
+  "brand": "admin-ffu",
+  "googleServices": false,
+  "theme": {
+    "primary": "#003a6b",
+    "primaryDark": "#061d38",
+    "accent": "#0ea5e9",
+    "splashBg": "#0c2d52",
+    "spinnerColor": "#ffffff",
+    "orgName": "FrontField Staff Admin",
+    "tagline": "FrontField Credit Union Operations"
+  },
+  "output": "FrontField-Admin-FFU.apk"
+}

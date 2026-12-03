@@ -4,6 +4,7 @@
 @include('backend.include.__head')
 <!--/Head-->
 <body>
+<div id="ff-nav-progress"></div>
 
 
 <!--Auth Page-->
@@ -58,6 +59,30 @@
                 }
             });
         }
+
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
+            window.Capacitor.Plugins.SplashScreen.hide().catch(() => {});
+        }
+
+        const prog = document.getElementById('ff-nav-progress');
+        document.querySelectorAll('form').forEach(function (f) {
+            f.addEventListener('submit', function () {
+                if (prog) { prog.classList.add('active'); prog.style.width = '75%'; }
+                const btn = f.querySelector('button[type="submit"]');
+                if (btn && !btn.disabled) {
+                    btn.disabled = true;
+                    btn.dataset.origHtml = btn.innerHTML;
+                    btn.innerHTML = 'Signing in...';
+                }
+            });
+        });
+        window.addEventListener('pageshow', function () {
+            if (prog) { prog.classList.remove('active'); prog.style.width = '0%'; }
+            document.querySelectorAll('form button[type="submit"]').forEach(function (btn) {
+                btn.disabled = false;
+                if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+            });
+        });
     });
 </script>
 

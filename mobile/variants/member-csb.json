@@ -8,5 +8,14 @@
   "startPath": "/login",
   "brand": "csb",
   "googleServices": false,
+  "theme": {
+    "primary": "#c8232c",
+    "primaryDark": "#8f141c",
+    "accent": "#1b325f",
+    "splashBg": "#c8232c",
+    "spinnerColor": "#ffffff",
+    "orgName": "Cleveland State Bank",
+    "tagline": "Member FDIC · Equal Housing Lender"
+  },
   "output": "ClevelandStateBank-Member-CSB.apk"
 }

@@ -323,16 +323,27 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background: rgba(255, 255, 255, 0.4); /* Frosted Glass Look */
+            background: rgba(255, 255, 255, 0.88);
             display: none;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             z-index: 9999999 !important;
-            backdrop-filter: blur(15px); /* Premium Blur */
-            -webkit-backdrop-filter: blur(15px);
-            transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: opacity 0.18s ease;
         }
+        #ff-nav-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            width: 0%;
+            background: linear-gradient(90deg, var(--primary-color, #00549b), var(--accent-color, #00a878));
+            z-index: 99999999;
+            opacity: 0;
+            transition: width 0.25s ease, opacity 0.18s ease;
+            pointer-events: none;
+        }
+        #ff-nav-progress.active { opacity: 1; }
 
         .loader-spinner {
             width: 60px;
@@ -352,7 +363,7 @@
         }
         
         .dark-theme #global-loader {
-            background: rgba(0, 0, 0, 0.4); /* Dark Frosted Glass */
+            background: rgba(15, 23, 42, 0.86);
         }
 
         /* Branded Button Loaders */
@@ -434,7 +445,14 @@
         }
 
         .dashboard-wrapper {
-            animation: mainFadeIn 0.8s ease-out forwards;
+            animation: mainFadeIn 0.16s ease-out forwards;
+            min-height: 100vh;
+            min-height: 100dvh;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        html, body {
+            min-height: 100vh;
+            min-height: 100dvh;
         }
 
         /* Global Back Button Style */
@@ -476,6 +494,7 @@
     'dark-theme' => session()->get('site-color-mode',setting('default_mode')) == 'dark',
     'rtl_mode' => $isRtl
 ]) style="overflow-x: hidden;">
+<div id="ff-nav-progress"></div>
 
 @php
     $currentInstitution = $currentInstitution 
@@ -1368,17 +1387,30 @@
         });
 
         (function() {
-            var pageLoaded = false;
-            var timerFinished = false;
             function hideSplash() {
-                if (pageLoaded && timerFinished) {
-                    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
-                        window.Capacitor.Plugins.SplashScreen.hide();
-                    }
+                if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
+                    window.Capacitor.Plugins.SplashScreen.hide().catch(() => {});
                 }
             }
-            setTimeout(function() { timerFinished = true; hideSplash(); }, 3000);
-            window.addEventListener('load', function() { pageLoaded = true; hideSplash(); });
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', hideSplash);
+            } else {
+                hideSplash();
+            }
+            window.addEventListener('load', hideSplash);
+
+            const prog = document.getElementById('ff-nav-progress');
+            document.addEventListener('click', function(e) {
+                const a = e.target.closest('a[href]');
+                if (!a || !prog) return;
+                const href = a.getAttribute('href') || '';
+                if (!href || href.startsWith('#') || href.startsWith('javascript') || a.target === '_blank' || a.hasAttribute('download')) return;
+                prog.classList.add('active');
+                prog.style.width = '75%';
+            });
+            window.addEventListener('pageshow', function() {
+                if (prog) { prog.classList.remove('active'); prog.style.width = '0%'; }
+            });
         })();
 
         window.smartPrint = function() {

@@ -1,50 +1,63 @@
 @if(auth('admin')->check())
 <script>
-    // Admin Mobile Push Token Bridge
-    document.addEventListener('deviceready', function() {
-        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications) {
-            const PushNotifications = window.Capacitor.Plugins.PushNotifications;
-
-            PushNotifications.requestPermissions().then(result => {
-                if (result.receive === 'granted') {
-                    PushNotifications.register();
+    (function () {
+        async function initAdminPush() {
+            if (!window.Capacitor || !window.Capacitor.Plugins || !window.Capacitor.Plugins.PushNotifications) {
+                return;
+            }
+            if (window.NativeShell && typeof window.NativeShell.isPushReady === 'function') {
+                try {
+                    if (!window.NativeShell.isPushReady()) return;
+                } catch (e) {
+                    return;
                 }
-            });
+            }
 
-            PushNotifications.addListener('registration', (token) => {
-                const fcmToken = token.value;
-                console.log('Admin Push Registration success:', fcmToken);
-                
-                // Show a subtle console alert to confirm registration for devs/admins
-                console.info('%c {{ setting('site_title', 'global') ?? 'FrontField Credit Union' }} Admin: Device registered for push notifications. ', 'background: #00aeef; color: #fff');
+            try {
+                const PushNotifications = window.Capacitor.Plugins.PushNotifications;
 
-                // Send token to backend
-                fetch('{{ route('admin.update-push-token') }}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    },
-                    body: JSON.stringify({ token: fcmToken })
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        console.log('Admin FCM token saved successfully');
+                PushNotifications.addListener('registration', function (token) {
+                    if (!token || !token.value) return;
+                    fetch('{{ route('admin.update-push-token') }}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        },
+                        body: JSON.stringify({ token: token.value })
+                    }).catch(function () {});
+                });
+
+                PushNotifications.addListener('registrationError', function () {});
+
+                PushNotifications.addListener('pushNotificationReceived', function (notification) {
+                    if (typeof notify === 'function' && notification) {
+                        notify((notification.title || 'Admin Alert') + ': ' + (notification.body || ''), 'info');
                     }
-                })
-                .catch(err => console.error('Error saving Admin FCM token:', err));
-            });
+                });
 
-            PushNotifications.addListener('registrationError', (error) => {
-                console.error('Push registration error: ', JSON.stringify(error));
-            });
-            
-            // Handle notification arrival while app is open
-            PushNotifications.addListener('pushNotificationReceived', (notification) => {
-                console.log('Push received: ', notification);
-            });
+                PushNotifications.addListener('pushNotificationActionPerformed', function (notification) {
+                    const url = notification && notification.notification && notification.notification.data && notification.notification.data.url;
+                    if (url) window.location.href = url;
+                });
+
+                let perm = await PushNotifications.checkPermissions();
+                if (perm.receive === 'prompt') {
+                    perm = await PushNotifications.requestPermissions();
+                }
+                if (perm.receive === 'granted') {
+                    await PushNotifications.register();
+                }
+            } catch (e) {
+                console.warn('[AdminPush] Skipped:', e);
+            }
         }
-    }, false);
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initAdminPush);
+        } else {
+            initAdminPush();
+        }
+    })();
 </script>
 @endif

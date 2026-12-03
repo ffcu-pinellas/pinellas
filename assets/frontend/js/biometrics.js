@@ -1,86 +1,92 @@
 /**
- * FrontField Biometrics Module
- * Interface for native FaceID/TouchID/Fingerprint authentication
+ * Institution-Aware Biometrics Module
+ * Interface for native FaceID / TouchID / Android BiometricPrompt authentication
  */
 const FrontFieldBiometrics = {
     plugin: null,
     isAvailable: false,
 
+    getServerKey() {
+        try {
+            return window.location.host || 'frontfieldcu.onrender.com';
+        } catch (e) {
+            return 'frontfieldcu.onrender.com';
+        }
+    },
+
+    getInstitutionTitle() {
+        const host = this.getServerKey().toLowerCase();
+        if (host.includes('cleveland')) return 'Cleveland State Bank Security';
+        return 'FrontField Security';
+    },
+
     async init() {
         if (typeof window.Capacitor === 'undefined') {
-            console.warn("[FrontFieldBiometrics] Capacitor not found. Are you in a browser?");
             return;
         }
 
         try {
-            console.log("[FrontFieldBiometrics] Checking for NativeBiometric plugin...");
-            const { NativeBiometric } = window.Capacitor.Plugins;
-
-            if (!NativeBiometric) {
-                console.error("[FrontFieldBiometrics] NativeBiometric plugin is NOT available in window.Capacitor.Plugins.");
-                return;
-            }
+            const plugins = window.Capacitor.Plugins || {};
+            const NativeBiometric = plugins.NativeBiometric;
+            if (!NativeBiometric) return;
 
             this.plugin = NativeBiometric;
-
             const result = await this.plugin.isAvailable();
-            this.isAvailable = result.isAvailable;
-            console.log("[FrontFieldBiometrics] Device Hardware Available:", this.isAvailable, result);
+            this.isAvailable = !!(result && result.isAvailable);
         } catch (e) {
-            console.warn("[FrontFieldBiometrics] Initialization error:", e);
+            console.warn('[Biometrics] Initialization warning:', e);
         }
     },
 
     async enroll(username, password) {
-        if (!this.isAvailable) return;
+        if (!this.isAvailable || !this.plugin) return false;
 
         try {
             await this.plugin.setCredentials({
                 username: username,
                 password: password,
-                server: "frontfieldcu.pro",
-                requireAuthentication: true, // This forces a prompt on retrieval
+                server: this.getServerKey(),
+                requireAuthentication: true,
             });
             localStorage.setItem('biometrics_enrolled', 'true');
-            if (typeof window.bioLog === 'function') window.bioLog("Enrolled successfully with high security.");
+            if (typeof window.bioLog === 'function') {
+                window.bioLog('Biometric sign-in enabled for ' + this.getServerKey() + '.');
+            }
             return true;
         } catch (e) {
-            console.error("Enrollment failed:", e);
-            if (typeof window.bioLog === 'function') window.bioLog("Enrollment error: " + e.message, "error");
+            console.error('Enrollment failed:', e);
+            if (typeof window.bioLog === 'function') {
+                window.bioLog('Enrollment error: ' + (e.message || 'Failed'), 'error');
+            }
             return false;
         }
     },
 
     async authenticate() {
-        if (!this.isAvailable) return;
+        if (!this.isAvailable || !this.plugin) return null;
 
         try {
-            if (typeof window.bioLog === 'function') window.bioLog("Securing identity...");
+            if (typeof window.bioLog === 'function') window.bioLog('Verifying biometric identity...');
 
-            // Step 1: Explicit Verify Identity (triggers the OS dialog)
             await this.plugin.verifyIdentity({
-                reason: "Identify yourself to sign in securely.",
-                title: "Biometric Login",
-                subtitle: "FrontField FCU Security",
+                reason: 'Verify your identity to access your account securely.',
+                title: 'Biometric Sign-In',
+                subtitle: this.getInstitutionTitle(),
             });
 
-            if (typeof window.bioLog === 'function') window.bioLog("Identity confirmed. Accessing vault...");
-
-            // Step 2: Retrieve Credentials
             const credentials = await this.plugin.getCredentials({
-                server: "frontfieldcu.pro",
+                server: this.getServerKey(),
             });
 
-            if (typeof window.bioLog === 'function') window.bioLog("Access granted.");
+            if (typeof window.bioLog === 'function') window.bioLog('Identity verified.');
             return credentials;
         } catch (e) {
-            console.warn("[FrontFieldBiometrics] Auth Error:", e);
-            const errMsg = e.message || "User cancelled";
-
+            console.warn('[Biometrics] Auth status:', e);
+            const errMsg = (e && e.message) ? e.message : 'Cancelled';
             if (typeof window.bioLog === 'function') {
-                window.bioLog("Auth Status: " + errMsg, "warn");
-                if (errMsg.toLowerCase().includes("crypto") || errMsg.toLowerCase().includes("keystore")) {
-                    window.bioLog("ACTION REQUIRED: Go to Settings -> Turn Biometrics OFF then ON to refresh security keys.", "error");
+                window.bioLog('Biometric prompt: ' + errMsg, 'warn');
+                if (errMsg.toLowerCase().includes('crypto') || errMsg.toLowerCase().includes('keystore')) {
+                    window.bioLog('Please disable and re-enable Biometrics in Settings to refresh keys.', 'error');
                 }
             }
             return null;
@@ -91,11 +97,11 @@ const FrontFieldBiometrics = {
         if (!this.plugin) return;
         try {
             await this.plugin.deleteCredentials({
-                server: "frontfieldcu.pro",
+                server: this.getServerKey(),
             });
             localStorage.removeItem('biometrics_enrolled');
         } catch (e) {
-            console.error("Failed to clear credentials:", e);
+            console.error('Failed to clear credentials:', e);
         }
     },
 
@@ -108,9 +114,8 @@ const FrontFieldBiometrics = {
             const credentials = await this.authenticate();
             if (credentials && credentials.username && credentials.password) {
                 if (isLoginPage) {
-                    // Sign-In Flow: Fill and submit login form
-                    const uField = document.getElementById('username_field');
-                    const pField = document.getElementById('password_field');
+                    const uField = document.getElementById('username_field') || document.querySelector('input[name="email"]');
+                    const pField = document.getElementById('password_field') || document.querySelector('input[name="password"]');
                     const finalEmail = document.getElementById('final-email');
                     const form = document.querySelector('form[action$="/login"]');
 
@@ -136,19 +141,17 @@ const FrontFieldBiometrics = {
 };
 
 window.FrontFieldBiometrics = FrontFieldBiometrics;
-window.addEventListener('DOMContentLoaded', () => {
-    FrontFieldBiometrics.init().then(() => {
-        // Global Debug: Disable Privacy Screen if exists
-        if (window.Capacitor && window.Capacitor.Plugins.PrivacyScreen) {
-            window.Capacitor.Plugins.PrivacyScreen.disable().catch(() => { });
-        }
-
-        const enrolled = localStorage.getItem('biometrics_enrolled') === 'true';
-        const isLoginPage = window.location.pathname.includes('login');
-
-        if (enrolled && isLoginPage) {
-            // Disabled auto-trigger for now to allow manual icon testing
-            if (typeof window.bioLog === 'function') window.bioLog("Biometrics ready. Tap the fingerprint icon to sign in.");
-        }
-    });
-});
+(function () {
+    const start = () => {
+        FrontFieldBiometrics.init().then(() => {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PrivacyScreen) {
+                window.Capacitor.Plugins.PrivacyScreen.disable().catch(() => {});
+            }
+        });
+    };
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();

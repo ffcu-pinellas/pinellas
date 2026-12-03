@@ -5,9 +5,19 @@
   "appId": "com.pfcumobile.admin",
   "appName": "FrontField Admin",
   "brand": "admin",
+  "googleServices": true,
   "hosts": [
     "frontfieldcu.onrender.com",
     "clevelandstatebank.onrender.com"
   ],
+  "theme": {
+    "primary": "#0f2942",
+    "primaryDark": "#09192a",
+    "accent": "#0ea5e9",
+    "splashBg": "#0f2942",
+    "spinnerColor": "#ffffff",
+    "orgName": "FrontField Operations",
+    "tagline": "Multi-Institution Admin Console"
+  },
   "output": "FrontField-Admin-Universal.apk"
 }

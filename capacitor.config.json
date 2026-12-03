@@ -10,18 +10,18 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 800,
+      "launchShowDuration": 450,
       "launchAutoHide": true,
-      "backgroundColor": "#ffffffff",
+      "backgroundColor": "#00549b",
       "androidSplashResourceName": "splash",
       "androidScaleType": "CENTER_CROP",
       "showSpinner": true,
-      "androidSpinnerStyle": "large",
-      "spinnerColor": "#00aeef",
-      "splashFullScreen": true,
-      "splashImmersive": true,
+      "androidSpinnerStyle": "small",
+      "spinnerColor": "#ffffff",
+      "splashFullScreen": false,
+      "splashImmersive": false,
       "layoutName": "launch_screen",
-      "splashFadeOutDuration": 1000
+      "splashFadeOutDuration": 250
     },
     "PrivacyScreen": {
       "enable": false,

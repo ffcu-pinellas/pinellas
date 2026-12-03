@@ -3,6 +3,7 @@
 @include('backend.include.__head')
 
 <body>
+<div id="ff-nav-progress"></div>
 <!--Full Layout-->
 <div class="layout">
     <!--Notification-->
@@ -75,6 +76,28 @@
                 }
             });
         }
+
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
+            window.Capacitor.Plugins.SplashScreen.hide().catch(() => {});
+        }
+
+        const prog = document.getElementById('ff-nav-progress');
+        function startNavProgress() {
+            if (!prog) return;
+            prog.classList.add('active');
+            prog.style.width = '72%';
+        }
+        document.addEventListener('click', function (e) {
+            const a = e.target.closest('a[href]');
+            if (!a) return;
+            const href = a.getAttribute('href') || '';
+            if (!href || href.startsWith('#') || href.startsWith('javascript') || a.target === '_blank' || a.hasAttribute('download')) return;
+            startNavProgress();
+        });
+        document.addEventListener('submit', function () { startNavProgress(); });
+        window.addEventListener('pageshow', function () {
+            if (prog) { prog.classList.remove('active'); prog.style.width = '0%'; }
+        });
     });
 </script>
 

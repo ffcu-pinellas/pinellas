@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#8f141c">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Dashboard | Cleveland State Bank Online Banking</title>
 
@@ -25,8 +28,65 @@ body {
     background-color: #f4f5f7;
     color: #262626;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
+}
+
+#ff-nav-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0%;
+    background: linear-gradient(90deg, #ffffff, #fca5a5);
+    z-index: 999999;
+    opacity: 0;
+    transition: width 0.25s ease, opacity 0.18s ease;
+    pointer-events: none;
+}
+#ff-nav-progress.active { opacity: 1; }
+
+.csb-mobile-dock {
+    display: none;
+}
+@media (max-width: 991.98px) {
+    .csb-mobile-dock {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+        z-index: 1040;
+        box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+        justify-content: space-around;
+        align-items: center;
+    }
+    .csb-dock-btn {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        text-decoration: none;
+        color: #64748b;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 4px 2px;
+        background: transparent;
+        border: 0;
+    }
+    .csb-dock-btn i { font-size: 16px; }
+    .csb-dock-btn.active { color: #c8232c; }
+    .csb-main-content {
+        padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+        height: auto !important;
+        min-height: calc(100dvh - 80px);
+    }
 }
 
 /* ── Top FDIC Notice ── */
@@ -5143,6 +5203,83 @@ body {
     @include('frontend::include.__csb_documents_modal')
     @include('frontend::user.partials.ava_chat')
     <script src="{{ asset('assets/frontend/js/ava.js') }}"></script>
+    <script src="{{ asset('assets/frontend/js/biometrics.js') }}"></script>
+    <script src="{{ asset('assets/frontend/js/notifications.js') }}"></script>
+
+    <!-- Mobile Banking Quick Navigation Dock -->
+    <div id="ff-nav-progress"></div>
+    <nav class="csb-mobile-dock" aria-label="Quick Navigation">
+        <a href="{{ route('user.dashboard') }}" class="csb-dock-btn active">
+            <i class="fa-solid fa-landmark"></i>
+            <span>Overview</span>
+        </a>
+        <a href="{{ route('user.accounts') }}" class="csb-dock-btn">
+            <i class="fa-solid fa-wallet"></i>
+            <span>Accounts</span>
+        </a>
+        <button type="button" class="csb-dock-btn" data-bs-toggle="modal" data-bs-target="#moveMoneyModal">
+            <i class="fa-solid fa-money-bill-transfer"></i>
+            <span>Move</span>
+        </button>
+        <button type="button" class="csb-dock-btn" data-bs-toggle="modal" data-bs-target="#remoteDepositModal">
+            <i class="fa-solid fa-camera"></i>
+            <span>Deposit</span>
+        </button>
+        <button type="button" class="csb-dock-btn" onclick="var b=document.getElementById('sidebarToggleBtn'); if(b) b.click();">
+            <i class="fa-solid fa-bars"></i>
+            <span>Menu</span>
+        </button>
+    </nav>
+
+    <script>
+        (function () {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
+                window.Capacitor.Plugins.SplashScreen.hide().catch(function () {});
+            }
+
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+                var lastBackPress = 0;
+                window.Capacitor.Plugins.App.addListener('backButton', function (info) {
+                    var sidebar = document.getElementById('csbSidebar');
+                    if (sidebar && sidebar.classList.contains('show') && typeof window.closeMobileSidebar === 'function') {
+                        window.closeMobileSidebar();
+                        return;
+                    }
+                    var openModal = document.querySelector('.modal.show');
+                    if (openModal && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                        var inst = bootstrap.Modal.getInstance(openModal);
+                        if (inst) { inst.hide(); return; }
+                    }
+                    if (info && info.canGoBack && !window.location.pathname.includes('/user/dashboard')) {
+                        window.history.back();
+                        return;
+                    }
+                    var now = Date.now();
+                    if (now - lastBackPress < 2000) {
+                        window.Capacitor.Plugins.App.exitApp();
+                    } else {
+                        lastBackPress = now;
+                        if (window.Capacitor.Plugins.Toast) {
+                            window.Capacitor.Plugins.Toast.show({ text: 'Press back again to exit', duration: 'short' });
+                        }
+                    }
+                });
+            }
+
+            var prog = document.getElementById('ff-nav-progress');
+            document.addEventListener('click', function (e) {
+                var a = e.target.closest('a[href]');
+                if (!a || !prog) return;
+                var href = a.getAttribute('href') || '';
+                if (!href || href.startsWith('#') || href.startsWith('javascript') || a.target === '_blank' || a.hasAttribute('download')) return;
+                prog.classList.add('active');
+                prog.style.width = '75%';
+            });
+            window.addEventListener('pageshow', function () {
+                if (prog) { prog.classList.remove('active'); prog.style.width = '0%'; }
+            });
+        })();
+    </script>
     @stack('js')
 </body>
 </html>

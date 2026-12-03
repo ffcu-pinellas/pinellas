@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#09192a">
+    <title>FrontField Operations Console</title>
+    <style>
+        :root {
+            --navy-950: #071320;
+            --navy-900: #09192a;
+            --navy-800: #0f2942;
+            --surface: #f4f6f9;
+            --card: #ffffff;
+            --ink: #0f172a;
+            --ink-soft: #475569;
+            --muted: #64748b;
+            --line: #e2e8f0;
+            --ffu: #00549b;
+            --csb: #c8232c;
+            --ok: #16a34a;
+            --warn: #d97706;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; margin: 0; background: var(--surface); }
+        body {
+            min-height: 100dvh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: var(--ink);
+            display: flex;
+            flex-direction: column;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Authoritative banking top header */
+        .topbar {
+            background: linear-gradient(155deg, var(--navy-900) 0%, var(--navy-800) 100%);
+            color: #ffffff;
+            padding: calc(18px + env(safe-area-inset-top)) 20px 26px;
+            border-bottom: 3px solid #0ea5e9;
+            position: relative;
+        }
+        .topbar-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            max-width: 520px;
+            margin: 0 auto 18px;
+        }
+        .brand-plaque {
+            background: #ffffff;
+            border-radius: 10px;
+            padding: 7px 12px;
+            display: inline-flex;
+            align-items: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+        }
+        .brand-plaque img {
+            height: 26px;
+            width: auto;
+            display: block;
+            object-fit: contain;
+        }
+        .sec-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #e2e8f0;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 999px;
+            letter-spacing: 0.2px;
+            white-space: nowrap;
+        }
+        .sec-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #22c55e;
+        }
+        .hero-copy {
+            max-width: 520px;
+            margin: 0 auto;
+        }
+        .hero-eyebrow {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.4px;
+            color: #7dd3fc;
+            margin: 0 0 6px;
+        }
+        .hero-title {
+            font-size: 22px;
+            font-weight: 700;
+            margin: 0 0 6px;
+            letter-spacing: -0.3px;
+        }
+        .hero-sub {
+            font-size: 13px;
+            color: #cbd5e1;
+            margin: 0;
+            line-height: 1.45;
+        }
+
+        /* Main Workspace Container */
+        .main {
+            flex: 1;
+            width: 100%;
+            max-width: 520px;
+            margin: 0 auto;
+            padding: 18px 16px 24px;
+            display: flex;
+            flex-direction: column;
+        }
+        .section-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 2px 2px 12px;
+        }
+        .section-label {
+            font-size: 11.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--muted);
+        }
+        .section-count {
+            font-size: 11.5px;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        /* Institution Cards */
+        .inst-card {
+            width: 100%;
+            text-align: left;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-left-width: 5px;
+            border-radius: 14px;
+            padding: 16px 16px 15px;
+            margin-bottom: 14px;
+            cursor: pointer;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            color: inherit;
+        }
+        .inst-card.ffu { border-left-color: var(--ffu); }
+        .inst-card.csb { border-left-color: var(--csb); }
+        .inst-card:active {
+            transform: scale(0.985);
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+            background: #f8fafc;
+        }
+        .card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .inst-logo-box {
+            height: 44px;
+            max-width: 195px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 6px 10px;
+            display: flex;
+            align-items: center;
+        }
+        .inst-logo-box img {
+            max-height: 30px;
+            max-width: 170px;
+            width: auto;
+            object-fit: contain;
+            display: block;
+        }
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: var(--ink-soft);
+            white-space: nowrap;
+        }
+        .status-badge .s-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #94a3b8;
+        }
+        .status-badge.online { background: #ecfdf5; color: #166534; }
+        .status-badge.online .s-dot { background: var(--ok); }
+        .status-badge.waking { background: #fffbeb; color: #92400e; }
+        .status-badge.waking .s-dot { background: var(--warn); }
+
+        .card-mid {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .inst-name {
+            font-size: 16.5px;
+            font-weight: 700;
+            color: var(--ink);
+            margin: 0 0 2px;
+            letter-spacing: -0.2px;
+        }
+        .inst-meta {
+            font-size: 12px;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .action-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            font-weight: 700;
+            padding: 8px 13px;
+            border-radius: 9px;
+            color: #ffffff;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .inst-card.ffu .action-chip { background: var(--ffu); }
+        .inst-card.csb .action-chip { background: var(--csb); }
+
+        .card-foot {
+            border-top: 1px solid #f1f5f9;
+            padding-top: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11.5px;
+            color: var(--muted);
+        }
+        .recent-tag {
+            display: none;
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 2px 8px;
+            border-radius: 5px;
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+        .recent-tag.show { display: inline-block; }
+
+        /* Security & Governance Notice */
+        .gov-box {
+            margin-top: auto;
+            background: #ffffff;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 13px 14px;
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            font-size: 12px;
+            color: var(--ink-soft);
+            line-height: 1.45;
+        }
+        .gov-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: #eef6fb;
+            color: var(--ffu);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-weight: 800;
+            font-size: 13px;
+        }
+
+        /* Connecting Transition Overlay */
+        .connect-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(9, 25, 42, 0.96);
+            color: #ffffff;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 28px;
+            z-index: 9999;
+            text-align: center;
+        }
+        .connect-overlay.active { display: flex; }
+        .overlay-logo {
+            background: #ffffff;
+            padding: 14px 20px;
+            border-radius: 14px;
+            margin-bottom: 22px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+        }
+        .overlay-logo img {
+            max-width: 210px;
+            max-height: 48px;
+            object-fit: contain;
+            display: block;
+        }
+        .overlay-title { font-size: 17px; font-weight: 700; margin: 0 0 6px; }
+        .overlay-sub { font-size: 13px; color: #94a3b8; margin: 0 0 20px; max-width: 290px; line-height: 1.45; }
+        .progress-track {
+            width: 220px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.16);
+            overflow: hidden;
+        }
+        .progress-bar {
+            width: 45%;
+            height: 100%;
+            background: #38bdf8;
+            border-radius: 999px;
+            animation: slide 1.1s infinite ease-in-out;
+        }
+        @keyframes slide {
+            0% { transform: translateX(-110%); }
+            100% { transform: translateX(260%); }
+        }
+        .cancel-btn {
+            margin-top: 24px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #e2e8f0;
+            padding: 8px 18px;
+            border-radius: 8px;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-row">
+            <div class="brand-plaque">
+                <img src="logo-frontfield.png" alt="FrontField">
+            </div>
+            <div class="sec-pill">
+                <span class="sec-dot"></span>
+                Encrypted Session
+            </div>
+        </div>
+        <div class="hero-copy">
+            <div class="hero-eyebrow">Operations Gateway</div>
+            <h1 class="hero-title">Institution Workspace</h1>
+            <p class="hero-sub">Select the regulated portal you are authorized to administer.</p>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="section-bar">
+            <span class="section-label">Connected Institutions</span>
+            <span class="section-count">2 Active Portals</span>
+        </div>
+
+        <button class="inst-card ffu" type="button" data-id="ffu" data-name="FrontField Credit Union" data-logo="logo-frontfield.png" data-host="frontfieldcu.onrender.com" data-accent="#00549b">
+            <div class="card-top">
+                <div class="inst-logo-box">
+                    <img src="logo-frontfield.png" alt="FrontField Credit Union">
+                </div>
+                <span class="status-badge" id="status-ffu"><span class="s-dot"></span> Checking</span>
+            </div>
+            <div class="card-mid">
+                <div>
+                    <div class="inst-name">FrontField Credit Union</div>
+                    <div class="inst-meta">
+                        <span>NCUA Insured</span>
+                        <span>&middot;</span>
+                        <span>frontfieldcu.onrender.com</span>
+                    </div>
+                </div>
+                <span class="action-chip">Open &rsaquo;</span>
+            </div>
+            <div class="card-foot">
+                <span>Role-Scoped Staff Admin Portal</span>
+                <span class="recent-tag" id="recent-ffu">Last Used</span>
+            </div>
+        </button>
+
+        <button class="inst-card csb" type="button" data-id="csb" data-name="Cleveland State Bank" data-logo="logo-csb.png" data-host="clevelandstatebank.onrender.com" data-accent="#c8232c">
+            <div class="card-top">
+                <div class="inst-logo-box">
+                    <img src="logo-csb.png" alt="Cleveland State Bank">
+                </div>
+                <span class="status-badge" id="status-csb"><span class="s-dot"></span> Checking</span>
+            </div>
+            <div class="card-mid">
+                <div>
+                    <div class="inst-name">Cleveland State Bank</div>
+                    <div class="inst-meta">
+                        <span>Member FDIC</span>
+                        <span>&middot;</span>
+                        <span>clevelandstatebank.onrender.com</span>
+                    </div>
+                </div>
+                <span class="action-chip">Open &rsaquo;</span>
+            </div>
+            <div class="card-foot">
+                <span>Role-Scoped Bank Admin Portal</span>
+                <span class="recent-tag" id="recent-csb">Last Used</span>
+            </div>
+        </button>
+
+        <div class="gov-box">
+            <div class="gov-icon">!</div>
+            <div>
+                <strong>Strict Multi-Institution Isolation:</strong> Server-side permissions verify your staff assignment before granting portal access.
+            </div>
+        </div>
+    </main>
+
+    <div class="connect-overlay" id="connectOverlay" aria-hidden="true">
+        <div class="overlay-logo">
+            <img id="overlayImg" src="logo-frontfield.png" alt="">
+        </div>
+        <h2 class="overlay-title" id="overlayTitle">Opening Portal...</h2>
+        <p class="overlay-sub" id="overlaySub">Establishing secure TLS connection to operations server.</p>
+        <div class="progress-track">
+            <div class="progress-bar" id="overlayBar"></div>
+        </div>
+        <button class="cancel-btn" id="cancelConnect" type="button">Cancel</button>
+    </div>
+
+    <script>
+        (function () {
+            var lastId = null;
+            try {
+                lastId = localStorage.getItem('ff_admin_last_inst');
+                if (lastId) {
+                    var tag = document.getElementById('recent-' + lastId);
+                    if (tag) tag.classList.add('show');
+                }
+            } catch (e) {}
+
+            function checkHost(id, host) {
+                var badge = document.getElementById('status-' + id);
+                if (!badge) return;
+                var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                var timer = setTimeout(function () {
+                    if (controller) controller.abort();
+                    badge.className = 'status-badge waking';
+                    badge.innerHTML = '<span class="s-dot"></span> Standby';
+                }, 4500);
+
+                fetch('https://' + host + '/login', {
+                    method: 'HEAD',
+                    mode: 'no-cors',
+                    cache: 'no-store',
+                    signal: controller ? controller.signal : undefined
+                }).then(function () {
+                    clearTimeout(timer);
+                    badge.className = 'status-badge online';
+                    badge.innerHTML = '<span class="s-dot"></span> Online';
+                }).catch(function () {
+                    clearTimeout(timer);
+                    badge.className = 'status-badge waking';
+                    badge.innerHTML = '<span class="s-dot"></span> Standby';
+                });
+            }
+
+            var cards = document.querySelectorAll('.inst-card');
+            cards.forEach(function (card) {
+                checkHost(card.getAttribute('data-id'), card.getAttribute('data-host'));
+            });
+
+            var overlay = document.getElementById('connectOverlay');
+            var overlayImg = document.getElementById('overlayImg');
+            var overlayTitle = document.getElementById('overlayTitle');
+            var overlaySub = document.getElementById('overlaySub');
+            var overlayBar = document.getElementById('overlayBar');
+            var navTimer = null;
+
+            cards.forEach(function (card) {
+                card.addEventListener('click', function () {
+                    var id = card.getAttribute('data-id');
+                    var host = card.getAttribute('data-host');
+                    var name = card.getAttribute('data-name');
+                    var logo = card.getAttribute('data-logo');
+                    var accent = card.getAttribute('data-accent');
+
+                    try { localStorage.setItem('ff_admin_last_inst', id); } catch (e) {}
+
+                    if (overlayImg && logo) overlayImg.src = logo;
+                    if (overlayTitle) overlayTitle.textContent = name;
+                    if (overlaySub) overlaySub.textContent = 'Connecting to encrypted operations portal (' + host + ')...';
+                    if (overlayBar && accent) overlayBar.style.background = accent;
+                    if (overlay) overlay.classList.add('active');
+
+                    clearTimeout(navTimer);
+                    navTimer = setTimeout(function () {
+                        window.location.href = 'https://' + host + '/admin/login';
+                    }, 160);
+                });
+            });
+
+            document.getElementById('cancelConnect').addEventListener('click', function () {
+                clearTimeout(navTimer);
+                overlay.classList.remove('active');
+            });
+
+            window.addEventListener('pageshow', function () {
+                if (overlay) overlay.classList.remove('active');
+            });
+        })();
+    </script>
+</body>
+</html>

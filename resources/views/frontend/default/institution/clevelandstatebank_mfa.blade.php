@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#8f141c">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Authenticate | Cleveland State Bank</title>
 
@@ -20,6 +21,8 @@
 body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     min-height: 100vh;
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
     background-color: #edf0f4;
     background-image: url("{{ asset('assets/institutions/clevelandstatebank/images/csb-bg-ribbons.svg') }}");
     background-size: cover;
@@ -1064,6 +1067,9 @@ body {
             selectMethod('biometric');
         } else {
             selectMethod('pin');
+        }
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
+            window.Capacitor.Plugins.SplashScreen.hide().catch(function () {});
         }
     });
     </script>

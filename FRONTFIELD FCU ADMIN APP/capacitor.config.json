@@ -1,27 +1,27 @@
 {
-    "appId": "com.pfcumobile.admin",
-    "appName": "FrontField Admin",
-    "webDir": "www",
-    "server": {
-        "allowNavigation": [
-            "frontfieldcu.onrender.com",
-            "clevelandstatebank.onrender.com"
-        ]
-    },
-    "plugins": {
-        "SplashScreen": {
-            "launchShowDuration": 800,
-            "launchAutoHide": true,
-            "backgroundColor": "#ffffffff",
-            "androidSplashResourceName": "splash",
-            "androidScaleType": "CENTER_CROP",
-            "showSpinner": true,
-            "androidSpinnerStyle": "large",
-            "spinnerColor": "#00aeef",
-            "splashFullScreen": true,
-            "splashImmersive": true,
-            "layoutName": "launch_screen",
-            "splashFadeOutDuration": 1000
-        }
+  "appId": "com.pfcumobile.admin",
+  "appName": "FrontField Admin",
+  "webDir": "www",
+  "server": {
+    "allowNavigation": [
+      "frontfieldcu.onrender.com",
+      "clevelandstatebank.onrender.com"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 450,
+      "launchAutoHide": true,
+      "backgroundColor": "#0f2942",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": true,
+      "androidSpinnerStyle": "small",
+      "spinnerColor": "#ffffff",
+      "splashFullScreen": false,
+      "splashImmersive": false,
+      "layoutName": "launch_screen",
+      "splashFadeOutDuration": 250
     }
+  }
 }

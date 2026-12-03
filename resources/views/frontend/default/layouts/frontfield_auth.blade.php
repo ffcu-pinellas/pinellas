@@ -15,7 +15,8 @@
 <head>
     <title>@yield('title') · {{ $siteTitle }}</title>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+    <meta name="theme-color" content="{{ $isCustomInst ? '#8f141c' : '#003a6b' }}">
     <link rel="icon" type="image/x-icon" href="{{ $favUrl }}">
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Open+Sans:wght@300;400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/front/css/fontawesome.min.css') }}">
@@ -41,11 +42,13 @@
             margin: 0;
             padding: 0;
             min-height: 100vh;
+            min-height: 100dvh;
             font-family: 'Open Sans', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
             -webkit-font-smoothing: antialiased;
             background-color: var(--secondary-page-background-color);
             display: flex;
             flex-direction: column;
+            padding-bottom: env(safe-area-inset-bottom);
         }
 
         .auth-wrapper {
@@ -493,6 +496,10 @@
             document.querySelectorAll('form').forEach(f => f.removeAttribute('data-submitting'));
             document.querySelectorAll('.btn-loading').forEach(b => b.classList.remove('btn-loading'));
         });
+
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
+            window.Capacitor.Plugins.SplashScreen.hide().catch(() => {});
+        }
     </script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script>
