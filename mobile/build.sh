@@ -26,7 +26,13 @@ npx cap sync android
 
 cd android
 chmod +x gradlew
-./gradlew assembleDebug --no-daemon --stacktrace
+
+# Retry once on transient dependency-download failures (e.g. Maven Central 429).
+if ! ./gradlew assembleDebug --no-daemon --stacktrace; then
+    echo "==> Gradle failed; retrying in 30s (transient dependency download?)"
+    sleep 30
+    ./gradlew assembleDebug --no-daemon --stacktrace
+fi
 
 mkdir -p "$ROOT/dist"
 cp "app/build/outputs/apk/debug/app-debug.apk" "$ROOT/dist/$OUTPUT_NAME"

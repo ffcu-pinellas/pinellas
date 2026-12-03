@@ -61,6 +61,16 @@ jobs:
         working-directory: FRONTFIELD FCU ADMIN APP
         run: npm install --no-audit --no-fund
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/**/*.properties', 'FRONTFIELD FCU ADMIN APP/android/**/*.gradle', 'FRONTFIELD FCU ADMIN APP/android/**/*.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Build member app (FFU)
         run: bash mobile/build.sh mobile/variants/member-ffu.json
 
