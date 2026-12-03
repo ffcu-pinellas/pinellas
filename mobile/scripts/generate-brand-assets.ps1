@@ -1,4 +1,4 @@
-# Generates per-institution Android branding (adaptive icons with real emblems, splash screens, and colors.xml).
+﻿# Generates per-institution Android branding (adaptive icons with real emblems, splash screens, and colors.xml).
 #
 #   pwsh -File mobile/scripts/generate-brand-assets.ps1
 #
@@ -63,17 +63,17 @@ function Draw-ContainedImage([System.Drawing.Graphics]$g, [System.Drawing.Image]
     $g.DrawImage($img, $dx, $dy, $dw, $dh)
 }
 
+function Write-Utf8NoBom([string]$path, [string]$text) {
+    $enc = [System.Text.UTF8Encoding]::new($false)
+    [System.IO.File]::WriteAllText($path, $text, $enc)
+}
+
 function Save-BrandColors($cfg) {
     $vdir = Join-Path $outRoot "$($cfg.id)\res\values"
     New-Item -ItemType Directory -Force -Path $vdir | Out-Null
 
-    $bgXml = @"
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="ic_launcher_background">$($cfg.iconBg)</color>
-</resources>
-"@
-    Set-Content -Path (Join-Path $vdir 'ic_launcher_background.xml') -Value $bgXml -Encoding UTF8
+    $legacyBg = Join-Path $vdir 'ic_launcher_background.xml'
+    if (Test-Path $legacyBg) { Remove-Item $legacyBg -Force }
 
     $colorsXml = @"
 <?xml version="1.0" encoding="utf-8"?>
@@ -86,7 +86,7 @@ function Save-BrandColors($cfg) {
     <color name="ic_launcher_background">$($cfg.iconBg)</color>
 </resources>
 "@
-    Set-Content -Path (Join-Path $vdir 'colors.xml') -Value $colorsXml -Encoding UTF8
+    Write-Utf8NoBom (Join-Path $vdir 'colors.xml') $colorsXml
 }
 
 function Save-BrandSplash($cfg) {
@@ -209,7 +209,7 @@ function Save-BrandSplash($cfg) {
     </item>
 </layer-list>
 "@
-    Set-Content -Path (Join-Path $dir 'splash_screen.xml') -Value $xml -Encoding UTF8
+    Write-Utf8NoBom (Join-Path $dir 'splash_screen.xml') $xml
 }
 
 function Save-BrandIcons($cfg) {

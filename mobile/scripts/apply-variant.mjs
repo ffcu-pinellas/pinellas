@@ -127,6 +127,10 @@ if (variant.brand) {
         process.exit(1);
     }
     copyDir(brandRes, resDir);
+    const duplicateBg = path.join(resDir, 'values', 'ic_launcher_background.xml');
+    if (fs.existsSync(duplicateBg)) {
+        fs.rmSync(duplicateBg, { force: true });
+    }
     console.log(`[variant] Applied branding: ${variant.brand}`);
 
     const brandWww = path.join(root, 'mobile', 'branding', variant.brand, 'www');
