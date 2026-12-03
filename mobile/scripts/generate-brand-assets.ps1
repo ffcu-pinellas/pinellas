@@ -1,4 +1,4 @@
-﻿# Generates per-institution Android branding (adaptive icons with real emblems, splash screens, and colors.xml).
+# Generates per-institution Android branding (adaptive icons with real emblems, splash screens, and colors.xml).
 #
 #   pwsh -File mobile/scripts/generate-brand-assets.ps1
 #
