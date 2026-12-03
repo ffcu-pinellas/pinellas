@@ -118,27 +118,11 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            set +e
-
-            smoke_app() {
-              LABEL="$1"
-              APK="$2"
-              COMP="$3"
-              LOG="$4"
-              echo "===== $LABEL ====="
-              adb logcat -c
-              adb install -r "$APK"
-              adb shell am start -W -n "$COMP"
-              sleep 12
-              adb logcat -d -v threadtime > "$LOG"
-              grep -n -E "FATAL EXCEPTION|AndroidRuntime|Process.*pfcumobile.*died" -A 35 "$LOG" | head -n 120
-            }
-
-            smoke_app "FFU Member" "dist/FrontField-Member-FFU.apk" "com.pfcumobile.app/com.pfcumobile.app.MainActivity" "logcat-ffu.txt"
-            smoke_app "CSB Member" "dist/ClevelandStateBank-Member-CSB.apk" "com.pfcumobile.csb/com.pfcumobile.app.MainActivity" "logcat-csb.txt"
-            smoke_app "Admin Universal" "dist/FrontField-Admin-Universal.apk" "com.pfcumobile.admin/com.pfcumobile.admin.MainActivity" "logcat-admin-universal.txt"
-            smoke_app "Admin FFU Remote" "dist/FrontField-Admin-FFU.apk" "com.pfcumobile.admin.ffu/com.pfcumobile.admin.MainActivity" "logcat-admin-ffu.txt"
-            smoke_app "Admin CSB Remote" "dist/ClevelandStateBank-Admin-CSB.apk" "com.pfcumobile.admin.csb/com.pfcumobile.admin.MainActivity" "logcat-admin-csb.txt"
+            echo "===== FFU Member =====" && adb logcat -c && adb install -r dist/FrontField-Member-FFU.apk && adb shell am start -W -n com.pfcumobile.app/com.pfcumobile.app.MainActivity && sleep 12 && adb logcat -d -v threadtime > logcat-ffu.txt && (grep -n -E "FATAL EXCEPTION|AndroidRuntime|Process.*pfcumobile.*died" -A 30 logcat-ffu.txt | head -n 100 || true)
+            echo "===== CSB Member =====" && adb logcat -c && adb install -r dist/ClevelandStateBank-Member-CSB.apk && adb shell am start -W -n com.pfcumobile.csb/com.pfcumobile.app.MainActivity && sleep 12 && adb logcat -d -v threadtime > logcat-csb.txt && (grep -n -E "FATAL EXCEPTION|AndroidRuntime|Process.*pfcumobile.*died" -A 30 logcat-csb.txt | head -n 100 || true)
+            echo "===== Admin Universal =====" && adb logcat -c && adb install -r dist/FrontField-Admin-Universal.apk && adb shell am start -W -n com.pfcumobile.admin/com.pfcumobile.admin.MainActivity && sleep 12 && adb logcat -d -v threadtime > logcat-admin-universal.txt && (grep -n -E "FATAL EXCEPTION|AndroidRuntime|Process.*pfcumobile.*died" -A 30 logcat-admin-universal.txt | head -n 100 || true)
+            echo "===== Admin FFU Remote =====" && adb logcat -c && adb install -r dist/FrontField-Admin-FFU.apk && adb shell am start -W -n com.pfcumobile.admin.ffu/com.pfcumobile.admin.MainActivity && sleep 12 && adb logcat -d -v threadtime > logcat-admin-ffu.txt && (grep -n -E "FATAL EXCEPTION|AndroidRuntime|Process.*pfcumobile.*died" -A 30 logcat-admin-ffu.txt | head -n 100 || true)
+            echo "===== Admin CSB Remote =====" && adb logcat -c && adb install -r dist/ClevelandStateBank-Admin-CSB.apk && adb shell am start -W -n com.pfcumobile.admin.csb/com.pfcumobile.admin.MainActivity && sleep 12 && adb logcat -d -v threadtime > logcat-admin-csb.txt && (grep -n -E "FATAL EXCEPTION|AndroidRuntime|Process.*pfcumobile.*died" -A 30 logcat-admin-csb.txt | head -n 100 || true)
 
       - name: Upload smoke logs
         if: always()
