@@ -19,7 +19,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
-import com.google.firebase.FirebaseApp;
 
 public class MainActivity extends BridgeActivity {
 
@@ -27,7 +26,11 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isPushReady() {
             try {
-                return !FirebaseApp.getApps(MainActivity.this).isEmpty();
+                int senderId = getResources().getIdentifier("gcm_defaultSenderId", "string", getPackageName());
+                if (senderId == 0) return false;
+                Class<?> fbClass = Class.forName("com.google.firebase.FirebaseApp");
+                Object apps = fbClass.getMethod("getApps", android.content.Context.class).invoke(null, MainActivity.this);
+                return apps instanceof java.util.List && !((java.util.List<?>) apps).isEmpty();
             } catch (Throwable ignored) {
                 return false;
             }
