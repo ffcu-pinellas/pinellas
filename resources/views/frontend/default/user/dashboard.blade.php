@@ -96,6 +96,7 @@
     </div>
 </div>
 @endif
+@include('frontend::include.__app_download_banner', ['bannerMode' => 'member'])
 <div class="row mb-4">
     <div class="col-12">
         <div class="welcome-section p-4 rounded-3 text-white position-relative" style="background-color: var(--navigation-bar-color); background-image: url('{{ asset('assets/images/background-landscape.png') }}'); background-size: cover; background-position: center; min-height: 240px;">

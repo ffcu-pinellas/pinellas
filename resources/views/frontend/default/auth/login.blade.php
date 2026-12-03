@@ -79,6 +79,8 @@
         </form>
     </div>
 
+    @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'compactBanner' => true])
+
 @endsection
 
 @push('script')

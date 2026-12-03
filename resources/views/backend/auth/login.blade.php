@@ -47,6 +47,8 @@
                     </div>
                 </form>
 
+                @include('frontend::include.__app_download_banner', ['bannerMode' => 'admin', 'compactBanner' => true])
+
             </div>
         </div>
     </div>

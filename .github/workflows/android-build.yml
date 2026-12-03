@@ -17,6 +17,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -61,6 +63,12 @@ jobs:
         working-directory: FRONTFIELD FCU ADMIN APP
         run: npm install --no-audit --no-fund
 
+      - name: Cache Android Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
       - name: Cache Gradle
         uses: actions/cache@v4
         with:
@@ -85,6 +93,24 @@ jobs:
 
       - name: Build admin app (CSB remote mode)
         run: bash mobile/build.sh mobile/variants/admin-csb.json
+
+      - name: Print APK signing SHA-1 / SHA-256 certificates
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(ls "$SDK_ROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
+          for apk in dist/*.apk; do
+            echo "=== Signing Cert: $apk ==="
+            "$APKSIGNER" verify --print-certs "$apk"
+          done
+
+      - name: Publish public APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view mobile-apks-latest >/dev/null 2>&1; then
+            gh release create mobile-apks-latest --title "Latest Mobile APKs" --notes "Automated Android APK builds for FFU and CSB (member and admin)."
+          fi
+          gh release upload mobile-apks-latest dist/*.apk --clobber
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4

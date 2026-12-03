@@ -700,3 +700,30 @@ Route::get('/debug-log', function () {
     echo $data;
     exit;
 });
+
+Route::get('/mobile-app', function () {
+    return view('frontend::mobile_app');
+})->name('mobile.app');
+
+Route::redirect('/download-app', '/mobile-app');
+
+Route::get('/mobile-app/apk/{file}', function (string $file) {
+    $allowed = [
+        'FrontField-Member-FFU.apk',
+        'ClevelandStateBank-Member-CSB.apk',
+        'FrontField-Admin-Universal.apk',
+        'FrontField-Admin-FFU.apk',
+        'ClevelandStateBank-Admin-CSB.apk',
+    ];
+    abort_unless(in_array($file, $allowed, true), 404);
+
+    foreach ([public_path('downloads/' . $file), base_path('dist/' . $file)] as $localPath) {
+        if (is_file($localPath)) {
+            return response()->download($localPath, $file, [
+                'Content-Type' => 'application/vnd.android.package-archive',
+            ]);
+        }
+    }
+
+    return redirect()->away('https://github.com/ffcu-pinellas/pinellas/releases/download/mobile-apks-latest/' . $file);
+})->name('mobile.app.apk');
