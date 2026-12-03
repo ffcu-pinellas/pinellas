@@ -645,6 +645,7 @@ body {
                         <div class="step-indicator-pill">STEP 1 OF 3</div>
                         <button type="submit" class="btn-continue-submit">CONTINUE &rarr;</button>
                     </div>
+                    @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'compactBanner' => true])
                 </form>
             </div>
         </div>

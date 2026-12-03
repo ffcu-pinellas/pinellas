@@ -10,6 +10,9 @@
     $user = $user ?? auth()->user();
 @endphp
 <div class="row">
+    <div class="col-12">
+        @include('frontend::include.__app_download_banner', ['bannerMode' => 'member'])
+    </div>
     @include('frontend::user.setting.include.__settings_nav')
     <div class="col-xl-9 col-lg-8 col-md-12 col-12 d-none d-lg-block" id="settings-content-col">
         <!-- Profile Header with Back Button (Mobile Only) -->

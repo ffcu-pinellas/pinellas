@@ -1,72 +1,46 @@
 @php
     $bannerMode = $bannerMode ?? 'member';
-    $isCompactLogin = !empty($compactBanner);
     $inst = $currentInstitution ?? (app()->bound('institution') ? app('institution') : null);
     $isCsb = !empty($inst) && !$inst->is_default;
 
     if ($bannerMode === 'admin') {
-        $bPrimary = '#0f2942';
-        $bAccent  = '#0ea5e9';
-        $bTitle   = 'Staff Operations Mobile App';
-        $bSub     = 'Manage approvals, push alerts & members securely from Android.';
-        $bUrl     = route('mobile.app', ['portal' => 'admin']);
-        $bScope   = 'admin';
+        $bBg     = '#0f2942';
+        $bBorder = '#1e3a5f';
+        $bText   = '#f8fafc';
+        $bLink   = '#7dd3fc';
+        $bLabel  = 'FrontField Admin Android app available for faster approvals.';
+        $bUrl    = route('mobile.app', ['portal' => 'admin']);
+        $bScope  = 'admin';
     } elseif ($isCsb) {
-        $bPrimary = '#8f141c';
-        $bAccent  = '#c8232c';
-        $bTitle   = 'Cleveland State Bank Android App';
-        $bSub     = 'Biometric sign-in, instant alerts & mobile check deposit.';
-        $bUrl     = route('mobile.app');
-        $bScope   = 'csb';
+        $bBg     = '#fdf2f2';
+        $bBorder = '#f5c2c7';
+        $bText   = '#7f1d1d';
+        $bLink   = '#c8232c';
+        $bLabel  = 'Get the Cleveland State Bank Android app for faster mobile banking.';
+        $bUrl    = route('mobile.app');
+        $bScope  = 'csb';
     } else {
-        $bPrimary = '#003a6b';
-        $bAccent  = '#00549b';
-        $bTitle   = 'FrontField Credit Union Android App';
-        $bSub     = 'Fingerprint login, real-time account alerts & mobile check deposit.';
-        $bUrl     = route('mobile.app');
-        $bScope   = 'ffu';
+        $bBg     = '#eef6fb';
+        $bBorder = '#bfdbfe';
+        $bText   = '#0b2545';
+        $bLink   = '#00549b';
+        $bLabel  = 'Get the FrontField Credit Union Android app for faster sign-in.';
+        $bUrl    = route('mobile.app');
+        $bScope  = 'ffu';
     }
-
-    $qrSvg = '';
-    if (!$isCompactLogin && class_exists(\BaconQrCode\Writer::class)) {
-        try {
-            $renderer = new \BaconQrCode\Renderer\ImageRenderer(
-                new \BaconQrCode\Renderer\RendererStyle\RendererStyle(76, 1),
-                new \BaconQrCode\Renderer\Image\SvgImageBackEnd()
-            );
-            $qrSvg = (new \BaconQrCode\Writer($renderer))->writeString($bUrl);
-        } catch (\Throwable $e) {
-            $qrSvg = '';
-        }
-    }
-    $bannerId = 'ffWebAppBanner_' . $bScope . ($isCompactLogin ? '_login' : '_dash');
+    $bannerId = 'ffAndroidWebNotice_' . $bScope . '_' . substr(md5($bUrl . microtime(true) . rand()), 0, 6);
 @endphp
 
-<div id="{{ $bannerId }}" data-app-banner-scope="{{ $bScope }}" style="display: none; background: linear-gradient(135deg, {{ $bPrimary }} 0%, {{ $bAccent }} 100%); color: #ffffff; border-radius: {{ $isCompactLogin ? '10px' : '14px' }}; padding: {{ $isCompactLogin ? '12px 14px' : '14px 18px' }}; margin: {{ $isCompactLogin ? '14px 0 0' : '0 0 18px' }}; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14); align-items: center; justify-content: space-between; gap: 14px; position: relative;">
-    <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
-        @if(!$isCompactLogin && !empty($qrSvg))
-            <div class="d-none d-md-flex" title="Scan with your Android camera" style="background: #ffffff; padding: 4px; border-radius: 8px; flex-shrink: 0; line-height: 0;">
-                {!! $qrSvg !!}
-            </div>
-        @endif
-        <div style="min-width: 0; flex: 1;">
-            <div style="font-size: {{ $isCompactLogin ? '13px' : '14.5px' }}; font-weight: 700; line-height: 1.25; margin-bottom: 2px; color: #ffffff;">
-                {{ $bTitle }}
-            </div>
-            <div style="font-size: {{ $isCompactLogin ? '11.5px' : '12.5px' }}; color: rgba(255, 255, 255, 0.88); line-height: 1.35;">
-                {{ $bSub }}@if(!$isCompactLogin && !empty($qrSvg)) <span class="d-none d-md-inline">Scan QR or click Download.</span>@endif
-            </div>
-        </div>
+<div id="{{ $bannerId }}" role="region" aria-label="Android app download notice" style="display: none; background: {{ $bBg }}; border: 1px solid {{ $bBorder }}; color: {{ $bText }}; border-radius: {{ !empty($fullBleedBanner) ? '0' : '8px' }}; padding: 9px 14px; margin: {{ !empty($compactBanner) ? '12px 0 0' : (!empty($fullBleedBanner) ? '0' : '0 0 14px') }}; font-size: 12.5px; line-height: 1.35; align-items: center; justify-content: space-between; gap: 10px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+    <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden;">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="{{ $bLink }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+            <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+        </svg>
+        <span style="overflow: hidden; text-overflow: ellipsis;">{{ $bLabel }}</span>
+        <a href="{{ $bUrl }}" style="color: {{ $bLink }}; font-weight: 700; text-decoration: underline; flex-shrink: 0;">Download</a>
     </div>
-
-    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-        <a href="{{ $bUrl }}" style="display: inline-flex; align-items: center; gap: 6px; background: #ffffff; color: {{ $bPrimary }}; font-size: 12.5px; font-weight: 700; padding: 8px 13px; border-radius: 8px; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);">
-            Download App
-        </a>
-        <button type="button" class="ff-banner-close" aria-label="Dismiss" style="background: rgba(255, 255, 255, 0.18); border: 0; color: #ffffff; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 16px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">
-            &times;
-        </button>
-    </div>
+    <button type="button" class="ff-notice-dismiss" aria-label="Dismiss" style="background: transparent; border: 0; color: {{ $bText }}; opacity: 0.65; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; flex-shrink: 0;">&times;</button>
 </div>
 
 <script>
@@ -74,12 +48,15 @@
     var el = document.getElementById('{{ $bannerId }}');
     if (!el) return;
 
-    // Never render inside Capacitor / native Android WebView shells
     var ua = navigator.userAgent || '';
-    var isApp = (typeof window.Capacitor !== 'undefined')
+    var isNativeApp = (typeof window.Capacitor !== 'undefined')
         || (typeof window.NativeShell !== 'undefined')
         || /; wv\)/i.test(ua);
-    if (isApp) return;
+    var isApple = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isAndroid = /Android/i.test(ua);
+
+    // Show strictly on Android phone web browsers — never in app, never on iPhone/iPad, never on desktop
+    if (isNativeApp || isApple || !isAndroid) return;
 
     var key = 'ff_app_banner_dismissed_{{ $bScope }}';
     try {
@@ -87,7 +64,7 @@
     } catch (e) {}
 
     el.style.display = 'flex';
-    var closeBtn = el.querySelector('.ff-banner-close');
+    var closeBtn = el.querySelector('.ff-notice-dismiss');
     if (closeBtn) {
         closeBtn.addEventListener('click', function () {
             el.style.display = 'none';

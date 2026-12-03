@@ -358,6 +358,7 @@ body {
 
 <body>
 <div id="page-container">
+    @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'fullBleedBanner' => true])
 
     <!-- Top Security Alert Bar -->
     <header>
