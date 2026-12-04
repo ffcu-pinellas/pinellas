@@ -1,83 +1,125 @@
 @extends('frontend::layouts.user')
 
 @section('title')
-    {{ __('Transfer Completed — Cleveland State Bank') }}
+    {{ __('Transaction Details') }}
 @endsection
 
 @section('content')
-<div class="row justify-content-center py-4">
-    <div class="col-lg-6 col-md-8 col-12">
-        <!-- CSB Institutional Confirmation Receipt -->
-        <div class="card border-0 shadow-lg text-center p-4 p-md-5" style="border-radius: 20px; background: #ffffff;">
-            <!-- Top Badges -->
-            <div class="d-flex align-items-center justify-content-between pb-3 mb-4 border-bottom">
-                <span class="badge rounded-pill px-3 py-1 text-uppercase fw-bold" style="background: rgba(200, 35, 44, 0.1); color: #c8232c; font-size: 11px; letter-spacing: 0.5px;">
-                    <i class="fa-solid fa-building-columns me-1"></i> FDIC Insured
-                </span>
-                <span class="text-muted extra-small font-monospace" style="font-size: 11px;">ABA #084301768</span>
+@php
+    $userInst = auth()->user()?->institution;
+    $activeInst = (!empty($currentInstitution) && !$currentInstitution->is_default) ? $currentInstitution : $userInst;
+    $isCsb = ($activeInst && ($activeInst->slug === 'clevelandstatebank' || $activeInst->id == 2)) || (auth()->user()?->institution_id == 2);
+    $zelleLogo = $isCsb ? asset('assets/institutions/clevelandstatebank/images/logo-white.png') : asset('assets/external/images/frontfield_logo_white_1774915533306.png');
+    $zelleTitle = $activeInst ? $activeInst->name : 'Cleveland State Bank';
+    $isSelf = ($responseData['type'] ?? '') === 'self';
+@endphp
+<div class="row justify-content-center">
+    <div class="col-lg-7 col-md-10 col-12">
+        <div class="site-card border-0 shadow-lg overflow-hidden" style="border-radius: 12px; background: #fff;">
+            <!-- Co-Branded Header -->
+            <div style="background: linear-gradient(135deg, #c8232c 0%, #8f141c 100%); padding: 25px 24px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between;">
+                <div class="d-flex align-items-center gap-3">
+                    <img src="{{ $zelleLogo }}" alt="{{ $zelleTitle }}" style="height: 32px; max-width: 170px; object-fit: contain;" onerror="this.onerror=null; this.src='{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}';">
+                    <div style="width: 1px; height: 24px; background-color: rgba(255,255,255,0.3);"></div>
+                    <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" alt="Zelle" style="height: 24px; width: auto; object-fit: contain;">
+                </div>
+                <a href="{{ route('user.dashboard') }}" class="text-white text-decoration-none fw-bold small" style="opacity: 0.8;">{{ __('Close') }}</a>
             </div>
+            
+            <div class="p-4 p-md-5">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2 class="fw-bold text-dark m-0">{{ __('Details') }}</h2>
+                    <button type="button" onclick="window.print();" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0">
+                        <i class="fas fa-file-pdf me-1"></i> {{ __('Print or Save') }}
+                    </button>
+                </div>
 
-            @php
-                $isSelf = ($responseData['type'] ?? '') === 'self';
-            @endphp
-            <!-- Animated Success / Pending Icon -->
-            <div class="mb-3">
-                <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3 shadow-sm" style="width: 80px; height: 80px; background: {{ $isSelf ? 'rgba(16, 185, 129, 0.12)' : 'rgba(234, 179, 8, 0.15)' }}; color: {{ $isSelf ? '#10b981' : '#ca8a04' }}; font-size: 38px;">
-                    <i class="fa-solid {{ $isSelf ? 'fa-check' : 'fa-clock' }}"></i>
+                <div class="p-4 rounded-3 mb-5" style="background-color: #f8f9fa; border-left: 5px solid #c8232c;">
+                    <p class="text-dark mb-0" style="line-height: 1.6; font-size: 1.05rem;">
+                        {{ $isSelf ? __('Your transfer has been completed successfully.') : __('Your payment has been submitted and, for your protection, is undergoing a security review which could take up to 24 hours. No action is needed on your part. We\'ll text or call if we need more information.') }}
+                    </p>
                 </div>
-                <h3 class="fw-bold mb-1" style="color: #162846; letter-spacing: -0.5px;">{{ $isSelf ? 'Transfer Successful!' : 'Transfer Initialized' }}</h3>
-                <p class="text-muted small mb-0">{{ $isSelf ? ($message ?? 'Your fund transfer request has been submitted and processed successfully.') : 'Your fund transfer request has been submitted and is currently pending.' }}</p>
-            </div>
 
-            <!-- Receipt Breakdown Table -->
-            <div class="p-4 rounded-3 border text-start my-4" style="background: #f8fafc; font-size: 13.5px;">
-                <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                    <span class="text-muted">Confirmation #</span>
-                    <span class="fw-bold font-monospace text-dark" style="font-size: 14px;">{{ $responseData['tnx'] ?? ('TRX' . strtoupper(substr(md5(time()), 0, 10))) }}</span>
-                </div>
-                <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                    <span class="text-muted">Transfer Amount</span>
-                    <span class="fw-bold text-dark" style="font-size: 16px;">$ {{ number_format((float)($responseData['amount'] ?? 0), 2) }}</span>
-                </div>
-                @if(!empty($responseData['account']))
-                <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                    <span class="text-muted">Beneficiary / Account</span>
-                    <span class="fw-semibold text-dark">{{ $responseData['account'] }}</span>
-                </div>
-                @endif
-                <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                    <span class="text-muted">Delivery Speed</span>
-                    <span class="text-muted fw-semibold">{{ $isSelf ? 'Immediate Settlement' : '1–3 Business Days (Standard ACH)' }}</span>
-                </div>
-                <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                    <span class="text-muted">Status</span>
-                    @if($isSelf)
-                        <span class="badge bg-success-subtle text-success fw-bold px-2 py-1">Completed</span>
-                    @else
-                        <span class="badge bg-warning text-dark fw-bold px-2 py-1">Pending</span>
+                <!-- Transaction Data Table -->
+                <div class="transaction-details-list">
+                    <div class="detail-item py-3 d-flex justify-content-between align-items-start border-bottom">
+                        <span class="text-muted">{{ __('Status') }}</span>
+                        <div class="text-end">
+                            <span class="fw-bold text-dark d-block" style="font-size: 1.1rem;">{{ $isSelf ? __('Completed') : __('Pending') }}</span>
+                            <span class="text-muted small">{{ __('Zelle® payment') }}</span>
+                        </div>
+                    </div>
+
+                    @if(!empty($responseData['account']))
+                    <div class="detail-item py-3 d-flex justify-content-between align-items-start border-bottom">
+                        <span class="text-muted">{{ __('Recipient') }}</span>
+                        <div class="text-end">
+                            <span class="fw-bold text-dark d-block" style="font-size: 1.05rem;">{{ $responseData['account'] }}</span>
+                        </div>
+                    </div>
                     @endif
-                </div>
-                <div class="d-flex justify-content-between align-items-center pt-2">
-                    <span class="text-muted">Date &amp; Time</span>
-                    <span class="text-muted small">{{ now()->format('M d, Y • h:i A') }}</span>
-                </div>
-            </div>
+                    
+                    <div class="detail-item py-3 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">{{ __('From') }}</span>
+                        <div class="text-end">
+                            <span class="fw-bold text-dark d-block" style="font-size: 1.05rem;">{{ $responseData['from_account'] ?? auth()->user()->account_number }}</span>
+                            <span class="text-muted small">{{ strtoupper(auth()->user()->full_name) }}</span>
+                        </div>
+                    </div>
 
-            <!-- Action Buttons -->
-            <div class="d-grid gap-2">
-                <a href="{{ route('user.dashboard') }}" class="btn text-white py-2.5 fw-bold shadow-sm" style="background: #162846; border-radius: 10px; font-size: 14px;">
-                    <i class="fa-solid fa-arrow-left me-2"></i> Return to Dashboard
-                </a>
-                <a href="{{ route('user.fund_transfer.index') }}" class="btn btn-outline-secondary py-2 fw-semibold small" style="border-color: #cbd5e1; border-radius: 10px; font-size: 13px;">
-                    Make Another Transfer
-                </a>
-            </div>
+                    <div class="detail-item py-3 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">{{ __('Amount') }}</span>
+                        <span class="fw-bold text-dark text-end" style="font-size: 1.1rem;">{{ setting('currency_symbol', 'global') }}{{ number_format($responseData['amount'], 2) }}</span>
+                    </div>
 
-            <div class="mt-4 pt-3 border-top text-center text-muted extra-small" style="font-size: 11px;">
-                Cleveland State Bank &bull; Official NACHA ACH Network &bull; Equal Housing Lender
+                    <div class="detail-item py-3 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">{{ __('Date') }}</span>
+                        <span class="fw-bold text-dark text-end">{{ $responseData['date'] ?? now()->format('M d, Y • h:i A') }}</span>
+                    </div>
+
+                    @if(!empty($responseData['memo']))
+                    <div class="detail-item py-3 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">{{ __('Memo') }}</span>
+                        <span class="fw-bold text-dark text-end">{{ $responseData['memo'] }}</span>
+                    </div>
+                    @endif
+
+                    <div class="detail-item py-3 d-flex justify-content-between align-items-center">
+                        <span class="text-muted">{{ __('Confirmation #') }}</span>
+                        <span class="fw-bold text-dark text-end font-monospace">{{ $responseData['tnx'] ?? ('TRX' . strtoupper(substr(md5(time()), 0, 10))) }}</span>
+                    </div>
+                </div>
+
+                <div class="mt-5 text-center">
+                    <a href="{{ route('user.fund_transfer.index') }}" class="btn px-5 py-3 fw-bold rounded-pill shadow-sm" style="background-color: #c8232c; color: white;">
+                        {{ __('Send More Money') }}
+                    </a>
+                </div>
+                
+                <div class="mt-5 pt-4 text-center">
+                    <p class="small text-muted mb-0">
+                        {{ __('Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC.') }}
+                    </p>
+                </div>
             </div>
         </div>
     </div>
 </div>
-@endsection
 
+<style>
+    .detail-item:last-child { border-bottom: none; }
+    .transaction-details-list { margin-top: 2rem; }
+    @media print {
+        nav, .sidebar, .header-main, .footer, .btn, .close-link, .mt-5.text-center, .mt-5.pt-4, a[href="{{ route('user.dashboard') }}"] { display: none !important; }
+        body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+        .row { margin: 0 !important; width: 100% !important; }
+        .col-lg-7, .col-md-10, .col-12 { width: 100% !important; max-width: 100% !important; flex: 0 0 100% !important; padding: 0 !important; }
+        .site-card { border: 1px solid #eee !important; box-shadow: none !important; margin: 0 auto !important; width: 100% !important; max-width: 650px !important; border-radius: 0 !important; }
+        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        .p-4.rounded-3 { border: 1px solid #dee2e6 !important; background-color: #f8f9fa !important; }
+        .text-primary { color: #c8232c !important; }
+        .text-muted { color: #6c757d !important; }
+        div[style*="linear-gradient"] { background: linear-gradient(135deg, #c8232c 0%, #8f141c 100%) !important; }
+    }
+</style>
+@endsection
