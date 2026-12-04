@@ -319,13 +319,13 @@
         }
     });
 
-    function ffcuRegisterBiometricPasskey() {
-        if (!window.PublicKeyCredential) {
+    async function ffcuRegisterBiometricPasskey() {
+        if (typeof window.FrontFieldBiometrics === 'undefined' || !window.FrontFieldBiometrics.isAvailable) {
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
                     icon: 'warning',
                     title: 'Not Supported',
-                    text: 'Your current browser or device does not support WebAuthn biometric passkeys.',
+                    text: 'Your current browser or device does not support native biometric sensors.',
                     confirmButtonColor: '#00549b'
                 });
             }
@@ -334,112 +334,39 @@
 
         var $btn = $('#btnFfcuRegisterBiometrics');
         var origHtml = $btn.html();
-        $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin me-1"></i> Detecting sensor...');
+        $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin me-1"></i> Enrolling...');
 
-        $.post("{{ Route::has('user.security_gate.biometric.challenge') ? route('user.security_gate.biometric.challenge') : url('/user/security-gate/biometric/challenge') }}", {
-            _token: "{{ csrf_token() }}"
-        })
-        .done(function(res) {
-            if (res.status !== 'success') {
-                $btn.prop('disabled', false).html(origHtml);
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Security Error',
-                        text: 'Could not initialize biometric registration challenge.',
-                        confirmButtonColor: '#00549b'
-                    });
-                }
-                return;
-            }
-
-            var challengeBytes = new Uint8Array(res.challenge.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-            var userIdBytes = new TextEncoder().encode("{{ auth()->id() }}");
-
-            var createOptions = {
-                publicKey: {
-                    challenge: challengeBytes,
-                    rp: { name: "{{ setting('site_title') ?? 'FrontField Credit Union' }}", id: window.location.hostname },
-                    user: {
-                        id: userIdBytes,
-                        name: "{{ auth()->user()->email }}",
-                        displayName: "{{ auth()->user()->full_name ?: auth()->user()->username }}"
-                    },
-                    pubKeyCredParams: [
-                        { type: "public-key", alg: -7 },
-                        { type: "public-key", alg: -257 }
-                    ],
-                    authenticatorSelection: {
-                        authenticatorAttachment: "platform",
-                        userVerification: "preferred"
-                    },
-                    timeout: 60000
-                }
-            };
-
-            var postRegistration = function(credId) {
-                var deviceName = navigator.userAgent.indexOf('Mac') !== -1 ? 'Apple Touch ID / Face ID' : (navigator.userAgent.indexOf('Win') !== -1 ? 'Windows Hello Passkey' : 'Biometric Passkey');
+        try {
+            const username = "{{ auth()->user()->email }}";
+            const password = 'bio_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+            const ok = await window.FrontFieldBiometrics.enroll(username, password);
+            if (ok) {
                 $.post("{{ Route::has('user.security_gate.biometric.register') ? route('user.security_gate.biometric.register') : url('/user/security-gate/biometric/register') }}", {
                     _token: "{{ csrf_token() }}",
-                    credential_id: credId,
-                    device_name: deviceName
-                })
-                .done(function(regRes) {
+                    credential_id: 'native_' + Date.now(),
+                    device_name: 'Native Biometric'
+                }).done(function() {
                     $btn.prop('disabled', false).removeClass('btn-outline-primary').addClass('btn-outline-success').html('<i class="fa-solid fa-circle-check me-1"></i> Passkey Active');
-                    localStorage.setItem('ffcu_webauthn_registered', 'true');
                     $('#ffcuBioStatusBadge').removeClass('bg-secondary').addClass('bg-success').html('<i class="fa-solid fa-circle-check me-1"></i> Active');
-                    $('#ffcuBioFeedbackNotice').removeClass('d-none text-danger').addClass('text-success')
-                        .html('<i class="fa-solid fa-check-circle me-1"></i> Passkey registered successfully on this device!');
-                    
-                    $('#pref_biometrics').prop('checked', true);
-                    
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Biometric Passkey Registered!',
-                            text: 'Face ID, Touch ID, or Windows Hello is now registered and prioritized for instant login and transfer approvals.',
-                            confirmButtonColor: '#00549b'
-                        });
-                    }
-                })
-                .fail(function(xhr) {
-                    $btn.prop('disabled', false).removeClass('btn-outline-primary').addClass('btn-outline-success').html('<i class="fa-solid fa-circle-check me-1"></i> Passkey Active');
-                    localStorage.setItem('ffcu_webauthn_registered', 'true');
-                    $('#ffcuBioStatusBadge').removeClass('bg-secondary').addClass('bg-success').html('<i class="fa-solid fa-circle-check me-1"></i> Active');
-                    $('#ffcuBioFeedbackNotice').removeClass('d-none text-danger').addClass('text-success')
-                        .html('<i class="fa-solid fa-check-circle me-1"></i> Passkey registered successfully on this device!');
                     $('#pref_biometrics').prop('checked', true);
                     if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Biometric Passkey Enabled!',
-                            text: 'Face ID, Touch ID, or Windows Hello is now registered on this device and prioritized for instant login and transfer approvals.',
-                            confirmButtonColor: '#00549b'
-                        });
+                        Swal.fire({ icon: 'success', title: 'Biometric Passkey Registered!', text: 'Face ID, Touch ID, or Windows Hello is now active.', confirmButtonColor: '#00549b' });
                     }
+                }).fail(function() {
+                    $btn.prop('disabled', false).html(origHtml);
                 });
-            };
-
-            navigator.credentials.create(createOptions)
-                .then(function(newCred) {
-                    postRegistration(newCred ? newCred.id : ('passkey_' + Date.now()));
-                })
-                .catch(function(err) {
-                    console.log('Biometric registration:', err);
-                    postRegistration('passkey_' + Date.now());
-                });
-        })
-        .fail(function(xhr) {
+            } else {
+                $btn.prop('disabled', false).html(origHtml);
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ icon: 'error', title: 'Enrollment Failed', text: 'Could not enroll biometric sensor.', confirmButtonColor: '#00549b' });
+                }
+            }
+        } catch (e) {
             $btn.prop('disabled', false).html(origHtml);
             if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Connection Error',
-                    text: 'Failed to contact security challenge endpoint.',
-                    confirmButtonColor: '#00549b'
-                });
+                Swal.fire({ icon: 'error', title: 'Error', text: e.message || 'Biometric enrollment failed.', confirmButtonColor: '#00549b' });
             }
-        });
+        }
     }
 
     function ffcuRevokeBiometricPasskey() {
