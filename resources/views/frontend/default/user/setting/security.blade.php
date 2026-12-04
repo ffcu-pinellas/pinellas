@@ -309,8 +309,7 @@
             }
         }
         if (!window.PublicKeyCredential) {
-            $('#ffcuBioDeviceDesc').text('This browser or device does not support WebAuthn biometric sensors.');
-            $('#btnFfcuRegisterBiometrics').prop('disabled', true).addClass('opacity-50');
+            $('#ffcuBioDeviceDesc').text('Biometric registration will use the native device sensor.');
         } else {
             if (localStorage.getItem('ffcu_webauthn_registered') === 'true' || "{{ auth()->user()->security_preference }}" === 'biometrics') {
                 $('#ffcuBioStatusBadge').html('<i class="fa-solid fa-circle-check me-1"></i> Active');
