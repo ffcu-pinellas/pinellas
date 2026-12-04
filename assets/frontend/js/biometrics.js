@@ -38,6 +38,13 @@ const FrontFieldBiometrics = {
         }
     },
 
+    async reinit() {
+        this.isAvailable = false;
+        this.plugin = null;
+        await this.init();
+        return this.isAvailable;
+    },
+
     async enroll(username, password) {
         if (!this.isAvailable || !this.plugin) return false;
 

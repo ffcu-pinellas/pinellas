@@ -320,14 +320,21 @@
     });
 
     async function ffcuRegisterBiometricPasskey() {
-        if (typeof window.FrontFieldBiometrics === 'undefined' || !window.FrontFieldBiometrics.isAvailable) {
+        if (typeof window.FrontFieldBiometrics === 'undefined') {
             if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Not Supported',
-                    text: 'Your current browser or device does not support native biometric sensors.',
-                    confirmButtonColor: '#00549b'
-                });
+                Swal.fire({ icon: 'warning', title: 'Not Supported', text: 'Biometric module not loaded.', confirmButtonColor: '#00549b' });
+            }
+            return;
+        }
+
+        // Try to re-initialize in case the plugin became available after page load
+        if (!window.FrontFieldBiometrics.isAvailable) {
+            await window.FrontFieldBiometrics.reinit();
+        }
+
+        if (!window.FrontFieldBiometrics.isAvailable) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ icon: 'warning', title: 'Not Supported', text: 'Your device does not have a biometric sensor available.', confirmButtonColor: '#00549b' });
             }
             return;
         }

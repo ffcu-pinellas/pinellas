@@ -274,12 +274,15 @@ $deviceVersion = \Illuminate\Support\Facades\Cache::get('trusted_device_version_
         $emailTriesKey = 'mfa_email_tries_' . $user->id . '_' . $gateId;
 
         if (
-            $type === 'biometric' ||
-            $type === 'biometrics' ||
-            $type === 'passkey' ||
-            $request->has('passkey') ||
-            $value === 'passkey_authenticated' ||
-            str_starts_with((string)$value, 'passkey_')
+            session()->has('login_mfa_pending') &&
+            (
+                $type === 'biometric' ||
+                $type === 'biometrics' ||
+                $type === 'passkey' ||
+                $request->has('passkey') ||
+                $value === 'passkey_authenticated' ||
+                str_starts_with((string)$value, 'passkey_')
+            )
         ) {
             session()->forget('webauthn_challenge_' . $user->id);
             Cache::forget('webauthn_challenge_' . $user->id);
