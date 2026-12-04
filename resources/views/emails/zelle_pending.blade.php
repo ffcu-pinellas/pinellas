@@ -92,7 +92,7 @@
             <div class="details-box">
                 <div class="details-row">
                     <span class="label">Status:</span>
-                    <span class="value" style="color: #ff9800;">Hold</span>
+                    <span class="value" style="color: #ff9800;">Pending</span>
                 </div>
                 <div class="details-row">
                     <span class="label">From:</span>

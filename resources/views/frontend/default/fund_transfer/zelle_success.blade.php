@@ -53,7 +53,7 @@
                     <div class="detail-item py-3 d-flex justify-content-between align-items-start border-bottom">
                         <span class="text-muted">{{ __('Status') }}</span>
                         <div class="text-end">
-                            <span class="fw-bold text-dark d-block" style="font-size: 1.1rem;">{{ __('Hold') }}</span>
+                            <span class="fw-bold text-dark d-block" style="font-size: 1.1rem;">{{ __('Pending') }}</span>
                             <span class="text-muted small">{{ __('Zelle® payment') }}</span>
                         </div>
                     </div>
