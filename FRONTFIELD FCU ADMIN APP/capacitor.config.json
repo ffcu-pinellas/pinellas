@@ -9,8 +9,11 @@
     ]
   },
   "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
     "SplashScreen": {
-      "launchShowDuration": 450,
+      "launchShowDuration": 250,
       "launchAutoHide": true,
       "backgroundColor": "#0f2942",
       "androidSplashResourceName": "splash",
@@ -25,3 +28,4 @@
     }
   }
 }
+
