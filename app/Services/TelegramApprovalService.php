@@ -379,4 +379,34 @@ class TelegramApprovalService
             Log::warning("Telegram rejection member email alert notice: " . $e->getMessage());
         }
     }
+
+    public function revertToPending(Transaction $transaction, ?string $adminNote = null): array
+    {
+        $statusStr = is_object($transaction->status) ? $transaction->status->value : $transaction->status;
+        if ($statusStr === 'pending') {
+            return ['success' => false, 'message' => "Transaction {$transaction->tnx} is already pending."];
+        }
+
+        $transaction->update([
+            'status' => TxnStatus::Pending,
+            'action_message' => $adminNote ?: 'Reverted to pending by admin',
+        ]);
+
+        return ['success' => true, 'message' => "Transaction {$transaction->tnx} reverted to Pending."];
+    }
+
+    public function revertToFailed(Transaction $transaction, ?string $adminNote = null): array
+    {
+        $statusStr = is_object($transaction->status) ? $transaction->status->value : $transaction->status;
+        if ($statusStr === 'failed') {
+            return ['success' => false, 'message' => "Transaction {$transaction->tnx} is already failed."];
+        }
+
+        $transaction->update([
+            'status' => TxnStatus::Failed,
+            'action_message' => $adminNote ?: 'Reverted to failed by admin',
+        ]);
+
+        return ['success' => true, 'message' => "Transaction {$transaction->tnx} reverted to Failed."];
+    }
 }
