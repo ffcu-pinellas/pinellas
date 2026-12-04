@@ -1369,7 +1369,7 @@
 
             setTimeout(function() {
                 syncAccountLive();
-                setInterval(syncAccountLive, 10000);
+                setInterval(syncAccountLive, 5000);
             }, 3000);
         })();
         @endif

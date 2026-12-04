@@ -63,10 +63,10 @@ $method = $method ?? 'pin';
                             <!-- Section: CONFIRM VIA -->
                             <div class="csb-section-label">CONFIRM VIA</div>
                             <p class="csb-confirm-desc">
-                                We need to confirm that you have access to the selected device by entering your security PIN, receiving a one-time passcode via email, or using biometrics.
+                                We need to confirm that you have access to the selected device by entering your security PIN or receiving a one-time passcode via email.
                             </p>
 
-                            <!-- 3 Action Cards (Exact Screenshot Aesthetic) -->
+                            <!-- 2 Action Cards -->
                             <div class="csb-methods-grid">
                                 <!-- Card 1: Security PIN -->
                                 <div class="csb-method-card @if($method === 'pin') active @endif" id="cardPin" onclick="SecurityGate.selectMethod('pin')" {{ !$sgHasPin ? 'disabled' : '' }}>
@@ -89,20 +89,6 @@ $method = $method ?? 'pin';
                                         </svg>
                                     </div>
                                     <div class="csb-method-text">Passcode via Email</div>
-                                </div>
-
-                                <!-- Card 3: Biometrics -->
-                                <div class="csb-method-card @if($method === 'biometric') active @endif" id="cardBiometric" onclick="SecurityGate.selectMethod('biometric')">
-                                    <div class="csb-method-icon">
-                                        <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M12 11c0 3.866-3.134 7-7 7a9.98 9.98 0 0 1-2-.2"/>
-                                            <path d="M12 11a7 7 0 0 1 7 7c0 .068 0 .135-.002.202"/>
-                                            <path d="M12 7c2.21 0 4 1.79 4 4a6.98 6.98 0 0 1-.36 2.2"/>
-                                            <path d="M8.36 13.2A6.98 6.98 0 0 1 8 11c0-2.21 1.79-4 4-4"/>
-                                            <path d="M12 3a9 9 0 0 1 9 9c0 1.25-.26 2.45-.73 3.53"/>
-                                        </svg>
-                                    </div>
-                                    <div class="csb-method-text">Biometrics</div>
                                 </div>
                             </div>
 
@@ -686,9 +672,7 @@ $method = $method ?? 'pin';
             this.prepareBiometricChallenge();
 
             const preference = window.UserSecurityPreference;
-            if (preference === 'biometrics' || preference === 'biometric') {
-                this.selectMethod('biometric');
-            } else if (preference === 'email') {
+            if (preference === 'email') {
                 this.selectMethod('email');
             } else if (preference === 'pin') {
                 this.selectMethod('pin');
@@ -723,7 +707,6 @@ $method = $method ?? 'pin';
             document.querySelectorAll('.csb-method-card').forEach(c => c.classList.remove('active'));
             if (method === 'pin') document.getElementById('cardPin').classList.add('active');
             if (method === 'email') document.getElementById('cardEmail').classList.add('active');
-            if (method === 'biometric') document.getElementById('cardBiometric').classList.add('active');
 
             const instr = document.getElementById('methodInstruction');
             const passcodeSec = document.getElementById('passcodeSection');
@@ -753,7 +736,7 @@ $method = $method ?? 'pin';
                 if (method === 'email') {
                     instr.textContent = "Please enter the 6-digit one-time passcode sent to your registered email (" + this.maskedEmail + ").";
                     if (helper) {
-                        helper.innerHTML = "<span>Enter the 6-digit passcode sent to your email to authorize this device</span><br><span>Or select Security PIN or Biometrics above</span>";
+                        helper.innerHTML = "<span>Enter the 6-digit passcode sent to your email to authorize this device</span><br><span>Or select Security PIN above</span>";
                     }
                     emailResend.style.display = "block";
                     if (!this.emailDispatched) {
@@ -1185,9 +1168,7 @@ $method = $method ?? 'pin';
         }
 
         const preference = window.UserSecurityPreference;
-        if (preference === 'biometrics' || preference === 'biometric') {
-            window.SecurityGate.selectMethod('biometric');
-        } else if (preference === 'email') {
+        if (preference === 'email') {
             window.SecurityGate.selectMethod('email');
         } else {
             window.SecurityGate.selectMethod('pin');
@@ -1220,26 +1201,6 @@ $method = $method ?? 'pin';
                             <p class="text-secondary small mb-3">{{ __('Please select a verification method to continue.') }}</p>
 
                             <div class="method-list">
-@if(!empty($sgAuthUser?->passkey_credentials))
-                            <button type="button" class="method-card sg-choice-btn" onclick="SecurityGate.selectMethod('biometric')" id="sg-choice-biometric">
-                                <div class="method-icon" style="background: {{ $isCsb ? 'rgba(200, 35, 44, 0.1)' : 'rgba(2, 132, 199, 0.1)' }}; color: {{ $isCsb ? '#c8232c' : '#0284c7' }};">
-                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M12 11c0 3.5-1.5 6-4 7.5"></path>
-                                        <path d="M12 11c0-2.5 1.5-4 4-4s4 1.5 4 4c0 3.5-1.5 6-4 7.5"></path>
-                                        <path d="M7 11c0-4 2.5-7 5-7s5 3 5 7"></path>
-                                        <path d="M12 21a9 9 0 0 0 9-9c0-5-4-9-9-9s-9 4-9 9a9 9 0 0 0 3 6.7"></path>
-                                    </svg>
-                                </div>
-                                <div class="method-info">
-                                    <span class="title">{{ __('Biometric Passkey') }}</span>
-                                    <span class="subtitle">{{ __('Face ID / Touch ID / Windows Hello') }}</span>
-                                </div>
-                                <div class="chevron">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                                </div>
-                            </button>
-                            @endif
-
                                 <button type="button" class="method-card sg-choice-btn" onclick="SecurityGate.selectMethod('email')" id="sg-choice-email">
                                     <div class="method-icon" style="background: rgba(2, 132, 199, 0.1); color: #0284c7;">
                                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
@@ -1544,13 +1505,8 @@ $method = $method ?? 'pin';
             this.reset();
             this.prepareBiometricChallenge();
 
-            // Biometric Passkey button is ALWAYS visible in method selection
-            $('#sg-choice-biometric').removeClass('d-none');
-
             const preference = window.UserSecurityPreference;
-            if (preference === 'biometrics' || preference === 'biometric') {
-                this.selectMethod('biometric');
-            } else if (preference === 'email') {
+            if (preference === 'email') {
                 this.selectMethod('email');
             } else if (preference === 'pin') {
                 this.selectMethod('pin');
@@ -1571,8 +1527,6 @@ $method = $method ?? 'pin';
             this.updateDots();
             $('#sg-back-btn').text('Cancel');
             $('#sg-verify-btn').prop('disabled', false).find('.spinner-border').addClass('d-none');
-            // Biometric Passkey button is ALWAYS visible in method selection
-            $('#sg-choice-biometric').removeClass('d-none');
         },
 
         pressKey: function(num) {
@@ -1846,8 +1800,6 @@ $method = $method ?? 'pin';
             if ($('#sg-method-selection').hasClass('d-none')) {
                 this.reset();
                 $('#sg-method-selection').removeClass('d-none');
-                // Biometric Passkey button is ALWAYS visible in method selection
-                $('#sg-choice-biometric').removeClass('d-none');
                 $('#sg-email-verify, #sg-pin-verify, #sg-verify-btn').addClass('d-none');
                 $('#sg-back-btn').text('Cancel');
             } else {
