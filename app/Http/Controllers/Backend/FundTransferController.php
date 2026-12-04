@@ -339,6 +339,10 @@ class FundTransferController extends Controller
             'action_message' => $input['message'],
         ]);
 
+        if ($input['status'] == 'pending') {
+            return back()->with('success', 'Transaction reverted to Pending.');
+        }
+
         $amount = $transaction->final_amount;
 
         if ($input['status'] == 'success') {

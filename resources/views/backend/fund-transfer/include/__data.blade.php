@@ -126,7 +126,7 @@
 
 
 
-@if($transaction->status !== \App\Enums\TxnStatus::Success)
+@if(true)
 <form action="{{ route('admin.fund.transfer.action.now') }}" method="post">
     @csrf
     <input type="hidden" name="id" value="{{ $id }}">
@@ -296,6 +296,16 @@
     @endif
 
     <div class="action-btns mt-4">
+        @if($transaction->status === \App\Enums\TxnStatus::Success)
+        <button type="submit" name="status" value="pending" class="site-btn-sm warning-btn me-2">
+            <i data-lucide="rotate-ccw"></i>
+            {{ __('Revert to Pending') }}
+        </button>
+        <button type="submit" name="status" value="failed" class="site-btn-sm red-btn">
+            <i data-lucide="x"></i>
+            {{ __('Revert to Failed') }}
+        </button>
+        @else
         <button type="submit" name="status" value="success" class="site-btn-sm primary-btn me-2">
             <i data-lucide="check"></i>
             {{ __('Approve') }}
@@ -305,6 +315,7 @@
             <i data-lucide="x"></i>
             {{ __('Reject') }}
         </button>
+        @endif
         @endif
     </div>
 </form>
