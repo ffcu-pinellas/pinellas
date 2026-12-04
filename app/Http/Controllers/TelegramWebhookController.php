@@ -1075,7 +1075,9 @@ class TelegramWebhookController extends Controller
                     $helpMsg .= "❄️ <code>/freeze &lt;user&gt;</code> — Emergency freeze on wires, transfers, Zelle\n";
                     $helpMsg .= "♨️ <code>/unfreeze &lt;user&gt;</code> — Restore transfer and wire capabilities\n";
                     $helpMsg .= "🔍 <code>/search &lt;query&gt;</code> — Search members by name, acct #, phone, email\n";
-                    $helpMsg .= "📋 <code>/pending</code> — Pending transfers with Approve/Reject buttons\n\n";
+                    $helpMsg .= "📋 <code>/pending</code> — Pending transfers with Approve/Reject buttons\n";
+                    $helpMsg .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code> — Revert a completed transfer\n";
+                    $helpMsg .= "   <i>Ex:</i> <code>/revert TRX123456 pending</code> or <code>/revert TRX123456 failed</code>\n\n";
 
                     $helpMsg .= "<b>👔 Staff, Officers & Security Lockdown:</b>\n";
                     $helpMsg .= "👥 <code>/staff</code> — Staff directory with client portfolios and stats\n";
@@ -1120,6 +1122,9 @@ class TelegramWebhookController extends Controller
 
                 case '/pending':
                     $this->handlePendingCommand($botToken, $chatId, $chatInst);
+                    break;
+                case '/revert':
+                    $this->handleRevertCommand($botToken, $chatId, array_slice($parts, 1));
                     break;
 
                 case '/approve':
@@ -1381,6 +1386,36 @@ class TelegramWebhookController extends Controller
         }
 
         return response()->json(['status' => 'ignored'], 200);
+    }
+
+    protected function handleRevertCommand(string $botToken, string $chatId, array $args): void
+    {
+        if (count($args) < 2) {
+            $this->sendMessage($botToken, $chatId, "Usage: <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code>");
+            return;
+        }
+
+        $tnx = strtoupper(trim($args[0]));
+        $targetStatus = strtolower(trim($args[1]));
+
+        if (!in_array($targetStatus, ['pending', 'failed'])) {
+            $this->sendMessage($botToken, $chatId, "Invalid status. Use <code>pending</code> or <code>failed</code>.");
+            return;
+        }
+
+        $transaction = \App\Models\Transaction::where('tnx', $tnx)->first();
+
+        if (!$transaction) {
+            $this->sendMessage($botToken, $chatId, "Transaction <code>{$tnx}</code> not found.");
+            return;
+        }
+
+        $service = new \App\Services\TelegramApprovalService();
+        $result = $targetStatus === 'pending'
+            ? $service->revertToPending($transaction, 'Reverted via Telegram')
+            : $service->revertToFailed($transaction, 'Reverted via Telegram');
+
+        $this->sendMessage($botToken, $chatId, $result['message']);
     }
 
     /**
