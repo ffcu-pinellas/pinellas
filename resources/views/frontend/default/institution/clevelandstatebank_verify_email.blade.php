@@ -249,7 +249,7 @@ body {
     <!-- Clean Institution Footer -->
     <footer class="csb-footer">
         <div>
-            &copy; {{ date('Y') }} Cleveland State Bank &bull; 662-843-9461 &bull; <a href="#">Privacy Policy</a> &bull; Member FDIC &bull; Equal Housing Lender
+            &copy; {{ date('Y') }} Cleveland State Bank &bull; {{ optional($currentInstitution ?? null)->support_phone ?? '662-843-9461' }} &bull; <a href="#">Privacy Policy</a> &bull; Member FDIC &bull; Equal Housing Lender
         </div>
     </footer>
 

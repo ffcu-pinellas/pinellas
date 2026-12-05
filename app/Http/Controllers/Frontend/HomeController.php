@@ -16,15 +16,16 @@ class HomeController extends Controller
         // ── Secondary Institution Dedicated Home View ───────────────────────
         $currentInstitution = app()->bound('institution') ? app('institution') : null;
         if ($currentInstitution && ! $currentInstitution->is_default) {
+            $branches = \App\Models\Branch::where('status', 1)->orderBy('id')->get();
             // Check for dedicated institution view (e.g. clevelandstatebank.blade.php)
             if (view()->exists('frontend::institution.' . $currentInstitution->slug)) {
-                return view('frontend::institution.' . $currentInstitution->slug, compact('currentInstitution'));
+                return view('frontend::institution.' . $currentInstitution->slug, compact('currentInstitution', 'branches'));
             }
             if (! empty($currentInstitution->aliases)) {
                 foreach (explode(',', $currentInstitution->aliases) as $alias) {
                     $trimmed = trim($alias);
                     if ($trimmed && view()->exists('frontend::institution.' . $trimmed)) {
-                        return view('frontend::institution.' . $trimmed, compact('currentInstitution'));
+                        return view('frontend::institution.' . $trimmed, compact('currentInstitution', 'branches'));
                     }
                 }
             }

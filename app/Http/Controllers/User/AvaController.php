@@ -304,10 +304,16 @@ class AvaController extends Controller
     {
         if ($isCsb) {
             $msg = "Official <strong>Cleveland State Bank</strong> Branch & ATM Locations in Mississippi:<br><br>";
-            $msg .= "• <strong>Main Office:</strong> 100 N Sharpe Ave, Cleveland, MS 38732 | Phone: (662) 843-9461<br>";
-            $msg .= "• <strong>Highway 61 Branch:</strong> 810 Hwy 61 N, Cleveland, MS 38732 | Full Service & 24/7 Drive-Up ATM<br>";
-            $msg .= "• <strong>Grenada State Bank Branch:</strong> 1300 Sunset Dr, Grenada, MS 38901 | Phone: (662) 226-5500<br><br>";
-            $msg .= "<strong>Lobby Hours:</strong> Mon–Thu 8:30 AM – 4:30 PM, Fri 8:30 AM – 5:00 PM CST.<br>";
+            $branches = \App\Models\Branch::where('status', 1)->orderBy('id')->get();
+            if ($branches->isNotEmpty()) {
+                foreach ($branches as $branch) {
+                    $msg .= "• <strong>" . htmlspecialchars($branch->name) . ":</strong> " . htmlspecialchars($branch->address ?? '') . ($branch->phone ? " | Phone: " . htmlspecialchars($branch->phone) : '') . ($branch->fax ? " | Fax: " . htmlspecialchars($branch->fax) : '') . "<br>";
+                }
+            } else {
+                $msg .= "• <strong>Main Office:</strong> 110 Commerce Ave, Cleveland, MS 38732 | Phone: 662-843-9461<br>";
+                $msg .= "• <strong>Grenada Branch:</strong> 229 Sunset Dr, Grenada, MS 38901 | Phone: 662-227-5521<br>";
+            }
+            $msg .= "<br><strong>Lobby Hours:</strong> Mon–Thu 8:30 AM – 4:30 PM, Fri 8:30 AM – 5:00 PM CST.<br>";
             $msg .= "Drive-up ATMs are accessible 24/7 with zero surcharge fees for CSB cardholders.";
 
             return response()->json([

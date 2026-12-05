@@ -364,7 +364,7 @@ body {
     <header>
         <div class="et_pb_section_0_tb_header">
             <div style="max-width:1200px; margin:0 auto; text-align:center;">
-                <p>Cleveland State Bank will never contact you and ask for any personal information. This includes your debit card number, online banking password, answers to your security questions, and your full social security number. <br />If you are suspicious, call us directly at 662-843-9461.</p>
+                <p>Cleveland State Bank will never contact you and ask for any personal information. This includes your debit card number, online banking password, answers to your security questions, and your full social security number. <br />If you are suspicious, call us directly at {{ $currentInstitution->support_phone ?? '662-843-9461' }}.</p>
             </div>
         </div>
 
@@ -382,6 +382,12 @@ body {
                     <span><strong>FDIC-Insured</strong> — Backed by the full faith and credit of the U.S. Government</span>
                 </div>
                 <div class="top-header-right-col">
+                    @forelse(($branches ?? collect())->take(2) as $branch)
+                    <div class="head-call-btn">
+                        <h4>{{ $branch->name }}</h4>
+                        <p>@if($branch->phone)<a href="tel:{{ preg_replace('/[^0-9+]/', '', $branch->phone) }}">{{ $branch->phone }}</a>@endif</p>
+                    </div>
+                    @empty
                     <div class="head-call-btn">
                         <h4>Cleveland</h4>
                         <p><a href="tel:6628439461">662-843-9461</a></p>
@@ -390,6 +396,7 @@ body {
                         <h4>Grenada</h4>
                         <p><a href="tel:6622275521">662-227-5521</a></p>
                     </div>
+                    @endforelse
                 </div>
             </div>
         </div>
@@ -521,6 +528,14 @@ body {
 
             <div>
                 <h4>Main Offices</h4>
+                @forelse(($branches ?? collect()) as $branch)
+                <p style="margin-bottom: 12px;">
+                    <strong style="color:#ffffff;">{{ strtoupper($branch->name) }}</strong><br />
+                    {{ $branch->address }}<br />
+                    @if($branch->phone)<strong>Phone:</strong> <a href="tel:{{ preg_replace('/[^0-9+]/', '', $branch->phone) }}">{{ $branch->phone }}</a><br />@endif
+                    @if($branch->fax)<strong>Fax:</strong> {{ $branch->fax }}@endif
+                </p>
+                @empty
                 <p style="margin-bottom: 12px;">
                     <strong style="color:#ffffff;">CLEVELAND</strong><br />
                     110 Commerce Ave.<br />
@@ -535,6 +550,7 @@ body {
                     <strong>Phone:</strong> <a href="tel:6622275521">662-227-5521</a><br />
                     <strong>Fax:</strong> 662-227-5524
                 </p>
+                @endforelse
             </div>
 
             <div>

@@ -3880,7 +3880,7 @@ body {
             '<tr><td class="bold">Account Type:</td><td>' + accType + '</td></tr>' +
             '<tr><td class="bold">Deposit Allocation:</td><td>100% of Net Pay</td></tr>' +
             '</table>' +
-            '<p style="margin-top:30px;font-size:12px;color:#64748b;">Member FDIC • Equal Housing Lender • Routing #084301768 • Phone: 662-843-9461</p>' +
+            '<p style="margin-top:30px;font-size:12px;color:#64748b;">Member FDIC • Equal Housing Lender • Routing #084301768 • Phone: {{ optional($currentInstitution ?? null)->support_phone ?? '662-843-9461' }}</p>' +
             '<script>window.print();<\/script>' +
             '</body></html>';
         w.document.write(html);
