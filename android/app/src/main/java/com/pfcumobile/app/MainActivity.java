@@ -1,9 +1,13 @@
 package com.pfcumobile.app;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.view.View;
 import android.view.Window;
 import android.webkit.CookieManager;
@@ -51,6 +55,28 @@ public class MainActivity extends BridgeActivity {
                 return getString(R.string.app_name);
             } catch (Throwable ignored) {
                 return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void printPage() {
+            try {
+                final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView == null) return;
+                ((BridgeActivity) MainActivity.this).runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                            if (pm == null) return;
+                            String jobName = getAppName() + " Receipt";
+                            PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(jobName);
+                            pm.print(jobName, adapter, new PrintAttributes.Builder().build());
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            } catch (Throwable ignored) {
             }
         }
     }

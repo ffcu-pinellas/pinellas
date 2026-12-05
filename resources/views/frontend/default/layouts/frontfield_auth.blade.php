@@ -416,6 +416,7 @@
     </footer>
 
     @stack('script')
+    <script src="{{ asset('assets/frontend/js/biometrics.js') }}"></script>
     <script>
         // Global Loading Logic (Centered spinning logo, no text)
         window.showLoader = function() {

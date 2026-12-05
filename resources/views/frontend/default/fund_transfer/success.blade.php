@@ -71,7 +71,7 @@
                         <h4 class="fw-bold text-dark m-0">{{ __('Transfer Confirmation Receipt') }}</h4>
                     </div>
                     <div class="d-flex gap-2">
-                        <button type="button" onclick="window.print();" class="btn btn-outline-primary rounded-pill btn-sm px-3 py-1 fw-semibold shadow-xs print-action-btn">
+                        <button type="button" onclick="window.smartPrint();" class="btn btn-outline-primary rounded-pill btn-sm px-3 py-1 fw-semibold shadow-xs print-action-btn">
                             <i class="fas fa-print me-1"></i> {{ __('Print / Save PDF') }}
                         </button>
                     </div>
@@ -169,7 +169,7 @@
 
                 {{-- Action Buttons --}}
                 <div class="d-flex flex-column flex-sm-row justify-content-center gap-2 mt-4 pt-3 border-top receipt-actions">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold btn-sm" onclick="window.print()">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold btn-sm" onclick="window.smartPrint()">
                         <i class="fas fa-print me-1"></i> {{ __('Print Receipt') }}
                     </button>
                     <a href="{{ route('user.fund_transfer.index') }}" class="btn btn-outline-primary rounded-pill px-4 py-2 fw-semibold btn-sm">

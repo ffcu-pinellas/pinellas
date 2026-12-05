@@ -27,6 +27,10 @@
 
             <div class="action-row" style="flex-direction: column; gap: 15px;">
                 <button type="button" id="btn-continue" class="primary-btn w-100">Continue</button>
+                <button type="button" id="btn-biometric-login" class="biometric-btn w-100" style="display:none; align-items:center; justify-content:center; gap:8px; width:100%; padding:14px; border:1px solid #00549b; border-radius:12px; background:#fff; color:#00549b; font-weight:700; font-size:14.5px; cursor:pointer;">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11c0 3.866-3.134 7-7 7a9.98 9.98 0 0 1-2-.2"/><path d="M12 11a7 7 0 0 1 7 7c0 .068 0 .135-.002.202"/><path d="M12 7c2.21 0 4 1.79 4 4a6.98 6.98 0 0 1-.36 2.2"/><path d="M8.36 13.2A6.98 6.98 0 0 1 8 11c0-2.21 1.79-4 4-4"/><path d="M12 3a9 9 0 0 1 9 9c0 1.25-.26 2.45-.73 3.53"/></svg>
+                    Sign in with Biometrics
+                </button>
                 <a href="{{ route('register') }}" class="enroll-link" style="text-align: center; width: 100%;">First time user? Enroll now.</a>
             </div>
         </form>
@@ -181,6 +185,23 @@
                     eyeHide.style.display = 'none';
                 }
             });
+
+            // Biometric sign-in (native app only; shown when enrolled)
+            var btnBio = document.getElementById('btn-biometric-login');
+            if (btnBio && window.FrontFieldBiometrics) {
+                FrontFieldBiometrics.init().then(function() {
+                    var enrolled = false;
+                    try { enrolled = localStorage.getItem('biometrics_enrolled') === 'true'; } catch (e) {}
+                    if (FrontFieldBiometrics.isAvailable && enrolled) {
+                        btnBio.style.display = 'inline-flex';
+                    }
+                });
+                btnBio.addEventListener('click', function() {
+                    btnBio.disabled = true;
+                    FrontFieldBiometrics.challenge();
+                    setTimeout(function() { btnBio.disabled = false; }, 4000);
+                });
+            }
 
         });
     </script>

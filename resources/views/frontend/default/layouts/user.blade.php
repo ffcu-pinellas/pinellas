@@ -1154,7 +1154,8 @@
             }
 
             function syncAccountLive(force) {
-                if ((document.hidden && !force) || isSyncing) return;
+                var isNative = (typeof window.Capacitor !== 'undefined');
+                if ((!isNative && document.hidden && !force) || isSyncing) return;
                 isSyncing = true;
 
                 fetch("{{ route('user.live-sync') }}", {
@@ -1367,10 +1368,15 @@
 
             window.syncFrontfieldBalances = syncAccountLive;
 
+            // Force an immediate sync when the app returns to the foreground
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) syncAccountLive(true);
+            });
+
             setTimeout(function() {
                 syncAccountLive();
                 setInterval(syncAccountLive, 5000);
-            }, 3000);
+            }, 1500);
         })();
         @endif
 
@@ -1414,13 +1420,111 @@
         })();
 
         window.smartPrint = function() {
-            if (typeof window.print === 'function' && !/Mobi|Android|iPhone/i.test(navigator.userAgent)) {
-                window.print();
-            } else {
-                // For mobile/app users, window.print() often opens the system share/save dialog.
+            // Native Android: use the PrintManager bridge (window.print() is a no-op in WebView)
+            if (window.NativeShell && typeof window.NativeShell.printPage === 'function') {
+                window.NativeShell.printPage();
+                return;
+            }
+            if (typeof window.print === 'function') {
                 window.print();
             }
         };
+
+        // ---- Pull-to-refresh + Swipe-to-open-nav (mobile / native only) ----
+        (function() {
+            var isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+                || (typeof window.Capacitor !== 'undefined');
+            if (!isMobile) return;
+
+            // Pull-to-refresh indicator
+            var ptrIndicator = document.getElementById('ff-ptr-indicator');
+            if (!ptrIndicator) {
+                ptrIndicator = document.createElement('div');
+                ptrIndicator.id = 'ff-ptr-indicator';
+                ptrIndicator.style.cssText = 'position:fixed;top:0;left:0;right:0;height:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:700;color:#00549b;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.08);z-index:99999998;overflow:hidden;transition:height 0.18s ease;pointer-events:none;';
+                ptrIndicator.innerHTML = '<span class="ptr-spinner" style="width:16px;height:16px;border:2px solid #cfe3f5;border-top-color:#00549b;border-radius:50%;animation:ptrSpin 0.7s linear infinite;"></span><span class="ptr-label">Pull to refresh</span>';
+                document.body.appendChild(ptrIndicator);
+                if (!document.getElementById('ff-ptr-style')) {
+                    var st = document.createElement('style');
+                    st.id = 'ff-ptr-style';
+                    st.textContent = '@keyframes ptrSpin{to{transform:rotate(360deg)}}';
+                    document.head.appendChild(st);
+                }
+            }
+            var ptrLabel = ptrIndicator.querySelector('.ptr-label');
+            var ptrStartY = 0, ptrPulling = false, ptrTriggered = false;
+            var PTR_THRESHOLD = 90;
+
+            // Swipe-to-open-nav state
+            var navStartX = 0, navStartY = 0, navTracking = false;
+
+            function atTop() {
+                return (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
+            }
+
+            document.addEventListener('touchstart', function(e) {
+                if (e.touches.length !== 1) return;
+                var t = e.touches[0];
+                // Swipe-nav: track only if starting near left edge
+                if (t.clientX < 30) {
+                    navStartX = t.clientX;
+                    navStartY = t.clientY;
+                    navTracking = true;
+                }
+                // Pull-to-refresh: track only at top of page
+                if (atTop()) {
+                    ptrStartY = t.clientY;
+                    ptrPulling = true;
+                    ptrTriggered = false;
+                }
+            }, { passive: true });
+
+            document.addEventListener('touchmove', function(e) {
+                if (e.touches.length !== 1) return;
+                var t = e.touches[0];
+
+                // Swipe right to open sidebar
+                if (navTracking) {
+                    var dx = t.clientX - navStartX;
+                    var dy = Math.abs(t.clientY - navStartY);
+                    if (dx > 80 && dx > dy * 1.5) {
+                        navTracking = false;
+                        var sb = document.querySelector('.sidebar');
+                        var ov = document.querySelector('.sidebar-overlay');
+                        if (sb && !sb.classList.contains('show')) {
+                            sb.classList.add('show');
+                            if (ov) ov.classList.add('show');
+                            document.body.style.overflow = 'hidden';
+                        }
+                    }
+                }
+
+                // Pull-to-refresh drag
+                if (ptrPulling && atTop()) {
+                    var pull = t.clientY - ptrStartY;
+                    if (pull > 0) {
+                        var h = Math.min(pull * 0.5, 70);
+                        ptrIndicator.style.height = h + 'px';
+                        if (ptrLabel) ptrLabel.textContent = pull >= PTR_THRESHOLD ? 'Release to refresh' : 'Pull to refresh';
+                    }
+                }
+            }, { passive: true });
+
+            document.addEventListener('touchend', function() {
+                if (navTracking) navTracking = false;
+                if (!ptrPulling) return;
+                ptrPulling = false;
+                var h = parseInt(ptrIndicator.style.height) || 0;
+                if (h >= PTR_THRESHOLD * 0.5 && !ptrTriggered) {
+                    ptrTriggered = true;
+                    ptrIndicator.style.height = '44px';
+                    if (ptrLabel) ptrLabel.textContent = 'Refreshing...';
+                    setTimeout(function() { window.location.reload(); }, 250);
+                } else {
+                    ptrIndicator.style.height = '0px';
+                }
+            }, { passive: true });
+        })();
     </script>
     @include('frontend::user.partials.ava_chat')
     <script src="{{ asset('assets/frontend/js/ava.js') }}"></script>

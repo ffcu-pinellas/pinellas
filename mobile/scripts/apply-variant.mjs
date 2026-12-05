@@ -74,7 +74,7 @@ if (isRemote) {
 const theme = variant.theme || {};
 config.plugins = config.plugins || {};
 config.plugins.SplashScreen = {
-    launchShowDuration: 450,
+    launchShowDuration: 700,
     launchAutoHide: true,
     backgroundColor: theme.splashBg || '#00549b',
     androidSplashResourceName: 'splash',
@@ -82,10 +82,10 @@ config.plugins.SplashScreen = {
     showSpinner: true,
     androidSpinnerStyle: 'small',
     spinnerColor: theme.spinnerColor || '#ffffff',
-    splashFullScreen: false,
-    splashImmersive: false,
+    splashFullScreen: true,
+    splashImmersive: true,
     layoutName: 'launch_screen',
-    splashFadeOutDuration: 250,
+    splashFadeOutDuration: 400,
 };
 
 writeJson(configPath, config);

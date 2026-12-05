@@ -37,7 +37,7 @@
             <div class="p-4 p-md-5">
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h2 class="fw-bold text-dark m-0">{{ __('Details') }}</h2>
-                    <button type="button" onclick="window.print();" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0">
+                    <button type="button" onclick="window.smartPrint();" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0">
                         <i class="fas fa-file-pdf me-1"></i> {{ __('Print or Save') }}
                     </button>
                 </div>
