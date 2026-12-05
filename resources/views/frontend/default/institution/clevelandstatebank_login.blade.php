@@ -402,7 +402,7 @@ body {
             <div class="remember-row">
                 <label class="remember-label">
                     <input type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}>
-                    <span>Remember Username</span>
+                    <span>Remember Me</span>
                 </label>
             </div>
 

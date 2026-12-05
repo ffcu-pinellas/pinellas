@@ -25,13 +25,6 @@
                 <a href="{{ route('password.request') }}" class="forgot-link">Forgot?</a>
             </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; color: var(--body-text-secondary-color);">
-                    <input type="checkbox" id="remember-username" style="width: 18px; height: 18px; cursor: pointer;">
-                    {{ __('Remember Username') }}
-                </label>
-            </div>
-
             <div class="action-row" style="flex-direction: column; gap: 15px;">
                 <button type="button" id="btn-continue" class="primary-btn w-100">Continue</button>
                 <button type="button" id="btn-biometric-login" class="biometric-btn w-100" style="display:none; align-items:center; justify-content:center; gap:8px; width:100%; padding:14px; border:1px solid #00549b; border-radius:12px; background:#fff; color:#00549b; font-weight:700; font-size:14.5px; cursor:pointer;">
@@ -147,16 +140,6 @@
                     displayUsername.textContent = username;
                     finalEmail.value = username;
 
-                    // Remember Username persistence
-                    var rememberBox = document.getElementById('remember-username');
-                    try {
-                        if (rememberBox && rememberBox.checked) {
-                            localStorage.setItem('ffcu_remembered_username', username);
-                        } else {
-                            localStorage.removeItem('ffcu_remembered_username');
-                        }
-                    } catch (e) {}
-
                     // Animation: Slide out left
                     stepUsername.style.animation = 'fadeOut 0.3s ease-in forwards';
                     setTimeout(() => {
@@ -169,23 +152,6 @@
                     usernameField.reportValidity();
                 }
             });
-
-            // Pre-fill remembered username on load
-            try {
-                var remembered = localStorage.getItem('ffcu_remembered_username');
-                var rememberBox = document.getElementById('remember-username');
-                if (remembered) {
-                    usernameField.value = remembered;
-                    if (rememberBox) rememberBox.checked = true;
-                    displayUsername.textContent = remembered;
-                    finalEmail.value = remembered;
-                    if (stepUsername && !stepUsername.hidden) {
-                        stepUsername.hidden = true;
-                        stepPassword.hidden = false;
-                        stepPassword.style.animation = 'fadeInUp 0.4s ease-out';
-                    }
-                }
-            } catch (e) {}
 
             // Handle Enter key on username field
             usernameField.addEventListener('keypress', function(e) {
