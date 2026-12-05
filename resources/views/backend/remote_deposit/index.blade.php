@@ -128,6 +128,22 @@
                                                             </div>
                                                         </div>
                                                     </div>
+                                                @elseif($deposit->status == 'approved')
+                                                    @php
+                                                        $hasHeld = \App\Models\Transaction::where('user_id', $deposit->user_id)
+                                                            ->where('status', \App\Enums\TxnStatus::Pending)
+                                                            ->where('method', 'Remote Deposit (Reg CC Hold)')
+                                                            ->where('description', 'like', '%Check Deposit Funds Hold%')
+                                                            ->exists();
+                                                    @endphp
+                                                    @if($hasHeld)
+                                                        <form action="{{ route('admin.remote.deposit.release_hold', $deposit->id) }}" method="POST" onsubmit="return confirm('Release the remaining held funds early (before the 5-business-day hold ends)?');">
+                                                            @csrf
+                                                            <button type="submit" class="site-btn-sm text-white" style="background-color: #16a34a; border: 1px solid #16a34a;" title="Release Held Funds Early"><i data-lucide="unlock"></i></button>
+                                                        </form>
+                                                    @else
+                                                        <span class="text-muted">-</span>
+                                                    @endif
                                                 @else
                                                     <span class="text-muted">-</span>
                                                 @endif

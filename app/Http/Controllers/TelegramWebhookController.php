@@ -476,9 +476,25 @@ class TelegramWebhookController extends Controller
                 if ($res['success'] || $isAlready) {
                     $statusMsg = $res['message'] ?? 'Reg CC partial release applied.';
                     $updated = $originalText . "\n\n───────────────────\n⚖️ <b>CLEARED WITH REG CC HOLD ($225 IMMEDIATE)</b>\n" . htmlspecialchars($statusMsg) . "\n🕒 " . now()->format('Y-m-d H:i:s');
-                    $this->editMessageText($botToken, $chatId, $messageId, $updated, []);
+                    // Offer early release of the held remainder
+                    $releaseKb = [[['text' => '🔓 Release Held Funds Early', 'callback_data' => 'rdep_release:' . $depId]]];
+                    $this->editMessageText($botToken, $chatId, $messageId, $updated, $releaseKb);
                 }
                 return response()->json(['status' => 'rdep_regcc'], 200);
+            }
+
+            if (str_starts_with($data, 'rdep_release:')) {
+                $depId = (int) trim(substr($data, strlen('rdep_release:')));
+                $res = app(\App\Services\RemoteDepositReviewService::class)->releaseHeldBalanceEarly($depId);
+                $isDone = !$res['success'] && (str_contains(strtolower($res['message'] ?? ''), 'no held funds') || str_contains(strtolower($res['message'] ?? ''), 'already released'));
+                $toast = ($res['success'] || $isDone) ? "🔓 Held funds released!" : ("⚠️ " . ($res['message'] ?? 'Failed'));
+                $this->answerCallbackQuery($botToken, $callbackId, $toast, true);
+                if ($res['success'] || $isDone) {
+                    $statusMsg = $res['message'] ?? 'Held funds released early.';
+                    $updated = $originalText . "\n\n───────────────────\n🔓 <b>HELD FUNDS RELEASED EARLY</b>\n" . htmlspecialchars($statusMsg) . "\n🕒 " . now()->format('Y-m-d H:i:s');
+                    $this->editMessageText($botToken, $chatId, $messageId, $updated, []);
+                }
+                return response()->json(['status' => 'rdep_released'], 200);
             }
 
             if (str_starts_with($data, 'rdep_hold:')) {
@@ -490,7 +506,8 @@ class TelegramWebhookController extends Controller
                 if ($res['success'] || $isAlready) {
                     $statusMsg = $res['message'] ?? 'Check placed on full hold.';
                     $updated = $originalText . "\n\n───────────────────\n⏳ <b>PLACED ON FULL HOLD (5 BUSINESS DAYS)</b>\n" . htmlspecialchars($statusMsg) . "\n🕒 " . now()->format('Y-m-d H:i:s');
-                    $this->editMessageText($botToken, $chatId, $messageId, $updated, []);
+                    $releaseKb = [[['text' => '🔓 Release Held Funds Early', 'callback_data' => 'rdep_release:' . $depId]]];
+                    $this->editMessageText($botToken, $chatId, $messageId, $updated, $releaseKb);
                 }
                 return response()->json(['status' => 'rdep_held'], 200);
             }

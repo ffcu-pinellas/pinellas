@@ -94,7 +94,7 @@ class ScheduledTransactionService
     /**
      * Process all due scheduled transactions.
      */
-    public function processDueSchedules(): array
+    public function processDueSchedules(?int $userId = null): array
     {
         ScheduledTransaction::ensureSchema();
 
@@ -102,6 +102,7 @@ class ScheduledTransactionService
         $due = ScheduledTransaction::with('user')
             ->where('status', 1)
             ->where('next_run_date', '<=', $today)
+            ->when($userId !== null, fn ($q) => $q->where('user_id', $userId))
             ->get();
 
         $processed = 0;

@@ -560,14 +560,18 @@ body {
         padding: 20px 18px 26px;
     }
     .csb-methods-grid {
-        grid-template-columns: 1fr;
-        gap: 8px;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
     }
     .csb-method-card {
-        min-height: 54px;
-        flex-direction: row;
-        gap: 10px;
-        padding: 10px 14px;
+        min-height: 64px;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 4px;
+    }
+    .csb-method-text {
+        font-size: 10px;
+        line-height: 1.15;
     }
     .csb-method-icon {
         margin-bottom: 0;

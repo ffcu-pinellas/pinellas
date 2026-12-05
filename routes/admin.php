@@ -279,6 +279,7 @@ Route::group(['prefix' => 'remote-deposit', 'as' => 'remote.deposit.', 'controll
     Route::post('approve/{id}', 'approve')->name('approve');
     Route::post('approve-regcc/{id}', 'approveRegCc')->name('approve_regcc');
     Route::post('full-hold/{id}', 'fullHold')->name('full_hold');
+    Route::post('release-hold/{id}', 'releaseHold')->name('release_hold');
     Route::post('reject/{id}', 'reject')->name('reject');
 });
 Route::group(['prefix' => 'withdraw', 'as' => 'withdraw.', 'controller' => WithdrawController::class], function () {

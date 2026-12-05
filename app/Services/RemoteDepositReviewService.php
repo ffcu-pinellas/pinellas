@@ -407,6 +407,132 @@ class RemoteDepositReviewService
     }
 
     /**
+     * Release the remaining held balance EARLY (before the scheduled 5-business-day hold ends).
+     * Credits the held remainder immediately, marks the hold ledger entry Success, and cancels
+     * the pending scheduled release so funds are never double-credited.
+     */
+    public function releaseHeldBalanceEarly(int $depositId, string $reviewerLabel = 'Senior Operations Reviewer'): array
+    {
+        $result = DB::transaction(function () use ($depositId, $reviewerLabel) {
+            $deposit = RemoteDeposit::with('user')->lockForUpdate()->find($depositId);
+            if (!$deposit) {
+                return ['success' => false, 'message' => "Remote Deposit #{$depositId} not found."];
+            }
+            if ($deposit->status === 'pending') {
+                return ['success' => false, 'message' => "Deposit #{$depositId} is still pending review — apply a decision first."];
+            }
+            if ($deposit->status !== 'approved') {
+                return ['success' => false, 'message' => "Deposit #{$depositId} was {$deposit->status} — nothing to release."];
+            }
+
+            $user = $deposit->user;
+            if (!$user) {
+                return ['success' => false, 'message' => 'Member account not found.'];
+            }
+
+            // Find the pending Reg CC hold ledger entry (HLD…) for this deposit.
+            $holdTxn = Transaction::where('user_id', $user->id)
+                ->where('status', TxnStatus::Pending)
+                ->where('method', 'Remote Deposit (Reg CC Hold)')
+                ->where('description', 'like', '%Check Deposit Funds Hold%')
+                ->latest('id')
+                ->first();
+
+            // Fallback: full-hold deposits keep the ORIGINAL deposit transaction Pending (no HLD entry).
+            if (!$holdTxn && $deposit->transaction_tnx) {
+                $origTxn = Transaction::where('tnx', $deposit->transaction_tnx)
+                    ->where('user_id', $user->id)
+                    ->where('status', TxnStatus::Pending)
+                    ->first();
+                if ($origTxn) {
+                    $holdTxn = $origTxn;
+                }
+            }
+
+            if (!$holdTxn) {
+                return ['success' => false, 'message' => "No held funds found for Deposit #{$depositId} (already released or never placed on hold)."];
+            }
+
+            $heldAmount = round((float) $holdTxn->amount, 2);
+            $walletType = $holdTxn->wallet_type ?: (($deposit->account_name === 'Savings') ? 'primary_savings' : 'default');
+
+            // 1. Credit the held remainder to the member's balance.
+            if ($walletType === 'primary_savings') {
+                $user->increment('savings_balance', $heldAmount);
+            } else {
+                $user->increment('balance', $heldAmount);
+            }
+
+            // 2. Mark the hold ledger entry as Success.
+            $holdTxn->status = TxnStatus::Success;
+            $holdTxn->approval_cause = "Reg CC Hold Released Early by {$reviewerLabel}";
+            $holdTxn->description = "Check Deposit Funds Hold — Released Early (Reg CC Remainder)";
+            $holdTxn->save();
+
+            // 3. Cancel the pending scheduled release so it never double-credits.
+            try {
+                \App\Models\ScheduledTransaction::where('user_id', $user->id)
+                    ->where('status', 1)
+                    ->where('title', 'like', '%' . ($deposit->transaction_tnx ?: '') . '%')
+                    ->update(['status' => 0]);
+            } catch (\Throwable $e) {
+                Log::warning('releaseHeldBalanceEarly cancel schedule warning: ' . $e->getMessage());
+            }
+
+            // 4. Audit note on the deposit.
+            $deposit->update([
+                'note' => ($deposit->note ? $deposit->note . ' | ' : '') . "Reg CC remainder \${" . number_format($heldAmount, 2) . "} released early by {$reviewerLabel}.",
+            ]);
+
+            return [
+                'success' => true,
+                'deposit' => $deposit->fresh('user'),
+                'held' => $heldAmount,
+                'hold_tnx' => $holdTxn->tnx,
+            ];
+        });
+
+        if (!$result['success']) {
+            return $result;
+        }
+
+        $deposit = $result['deposit'];
+        $user = $deposit->user;
+        $cur = setting('currency_symbol', 'global') ?: '$';
+        $heldStr = $cur . number_format($result['held'], 2);
+
+        if ($user) {
+            try {
+                $shortcodes = [
+                    '[[full_name]]' => $user->full_name,
+                    '[[txn]]' => $deposit->transaction_tnx ?? 'N/A',
+                    '[[amount]]' => $heldStr,
+                    '[[held_amount]]' => $heldStr,
+                    '[[account_name]]' => $deposit->account_name ?? 'Personal Checking',
+                    '[[site_title]]' => setting('site_title', 'global'),
+                    '[[site_url]]' => route('home'),
+                    '[[message]]' => "The remaining {$heldStr} from your check deposit has been released early and is now available in your account.",
+                    '[[status]]' => 'Released Early',
+                ];
+                $this->mailNotify($user->email, 'user_manual_deposit_request', $shortcodes);
+                $this->pushNotify('remote_deposit_approved', [
+                    '[[amount]]' => "{$heldStr} Released (Hold Ended Early)",
+                    '[[txn]]' => $deposit->transaction_tnx ?? 'N/A',
+                ], route('user.remote_deposit'), $user->id);
+            } catch (\Throwable $e) {
+                Log::warning('RemoteDeposit releaseHeldBalanceEarly notify warning: ' . $e->getMessage());
+            }
+        }
+
+        return [
+            'success' => true,
+            'message' => "Released {$heldStr} early for @{$user?->username} (Ref {$result['hold_tnx']}).",
+            'deposit' => $deposit,
+            'held' => $result['held'],
+        ];
+    }
+
+    /**
      * Place 100% of check amount on standard 5-business-day hold ($0 immediate availability).
      */
     public function placeOnFullHold(int $depositId, int $holdBusinessDays = 5): array

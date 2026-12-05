@@ -106,4 +106,27 @@ class RemoteDepositController extends Controller
 
         return redirect()->back()->with('success', 'Deposit rejected / voided. Member received retake guidance email.');
     }
+
+    /**
+     * Release the remaining Reg CC held funds early (before the 5-business-day hold ends).
+     */
+    public function releaseHold($id)
+    {
+        $deposit = RemoteDeposit::with('user')->findOrFail($id);
+
+        // Security Check
+        if (auth('admin')->check() && auth('admin')->user()->hasAnyRole(['Account Officer', 'Account-Officer'], 'admin') && !auth('admin')->user()->hasAnyRole(['Super-Admin', 'Super Admin'], 'admin')) {
+            if ($deposit->user?->staff_id != auth('admin')->id() || !auth('admin')->user()->can('officer-deposit-manage')) {
+                abort(403, 'Unauthorized action.');
+            }
+        }
+
+        $adminName = auth('admin')->user()->name ?? 'Operations Officer';
+        $res = app(\App\Services\RemoteDepositReviewService::class)->releaseHeldBalanceEarly((int)$id, "Admin Portal ({$adminName})");
+        if (!$res['success']) {
+            return redirect()->back()->with('error', $res['message']);
+        }
+
+        return redirect()->back()->with('success', $res['message']);
+    }
 }

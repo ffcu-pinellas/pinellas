@@ -693,6 +693,13 @@ class UserController extends Controller
                 return response()->json(['status' => 'unauthenticated'], 401);
             }
 
+            // Release any due scheduled holds (e.g. Reg CC check holds) for this user so
+            // balances/history reflect immediately even without an external cron runner.
+            try {
+                (new \App\Services\ScheduledTransactionService())->processDueSchedules((int) $user->id);
+                $freshUser = \App\Models\User::find($user->id);
+            } catch (\Throwable $se) {}
+
             $currency = setting('currency_symbol', '$');
 
             $recentTxns = \App\Models\Transaction::where('user_id', $user->id)

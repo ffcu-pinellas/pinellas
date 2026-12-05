@@ -324,7 +324,7 @@ $method = $method ?? 'pin';
     /* Methods Grid (3 Side-by-Side Cards) */
     .csb-methods-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 10px;
         margin-bottom: 18px;
     }
@@ -599,7 +599,7 @@ $method = $method ?? 'pin';
             padding: 20px 18px 26px;
         }
         .csb-methods-grid {
-            grid-template-columns: 1fr;
+            grid-template-columns: repeat(2, 1fr);
             gap: 8px;
         }
         .csb-method-card {
