@@ -140,7 +140,7 @@ class TelegramWebhookController extends Controller
             '/credit', '/debit', '/balance', '/adjustbalance', '/setbalance',
             '/statement', '/estatement', '/export', '/ledger',
             '/dividend', '/dividends',
-            '/email', '/compose', '/sendmail',
+            '/email', '/compose', '/sendmail', '/cancel',
             '/schedule', '/recurring',
             '/updateuser', '/edituser', '/setuser',
             '/unlock', '/freeze', '/locktransfers', '/unfreeze', '/unlocktransfers',
@@ -510,6 +510,14 @@ class TelegramWebhookController extends Controller
                 $this->handleSwitchScopeCommand($botToken, $chatId, $targetSlug);
                 $this->answerCallbackQuery($botToken, $callbackId, 'Scope updated!', false);
                 return response()->json(['status' => 'scope_updated'], 200);
+            }
+
+            // =================================================================
+            // Email Compose Confirm / Cancel Callbacks
+            // =================================================================
+            if ($data === 'email_send' || $data === 'email_cancel') {
+                $this->handleEmailCallback($botToken, (string) $chatId, $messageId, $data);
+                return response()->json(['status' => 'compose_callback'], 200);
             }
 
             // =================================================================
@@ -1189,6 +1197,11 @@ class TelegramWebhookController extends Controller
             $rawCommand = strtolower($parts[0] ?? '');
             $command = preg_replace('/@[\w_]+$/', '', $rawCommand);
 
+            // Reply-based email compose flow: consume plain-text replies (non-commands).
+            if (!str_starts_with($command, '/') && $this->emailComposeAdvance($botToken, (string) $chatId, $text, $chatInst)) {
+                return response()->json(['status' => 'compose_step'], 200);
+            }
+
             // Per-officer bots: block any command outside their allowed set (no leakages).
             if ($this->officerScope && !$this->isOfficerAllowedCommand($command)) {
                 $this->sendMessage($botToken, (string) $chatId, "🚫 <b>Restricted:</b> <code>{$command}</code> is not available for your officer bot. Your bot is limited to your assigned clients.");
@@ -1240,10 +1253,13 @@ class TelegramWebhookController extends Controller
                         $oHelp .= "📋 <code>/pending</code> — Pending transfers with Approve/Reject buttons\n";
                         $oHelp .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code> — Revert a completed transfer\n\n";
 
-                        $oHelp .= "<b>📧 Member Email:</b>\n";
-                        $oHelp .= "📧 <code>/email &lt;user&gt; &lt;subject&gt; | &lt;body&gt;</code>\n";
-                        $oHelp .= "   <i>Ex:</i> <code>/email @Kalyn_Mickle Important Notice | Your account has been updated.</code>\n";
-                        $oHelp .= "   <i>Sent from the bank with your institution's branding &amp; footer</i>\n\n";
+                        $oHelp .= "<b>📧 Email (branded, from the bank):</b>\n";
+                        $oHelp .= "📧 <code>/email</code> — Guided compose (asks Recipient → Subject → Body → Send)\n";
+                        $oHelp .= "📧 <code>/email &lt;recipient&gt; &lt;subject&gt; | &lt;body&gt;</code> — One-shot\n";
+                        $oHelp .= "   <i>Recipient = @username, member ID, or any email (e.g. jane@new.com)</i>\n";
+                        $oHelp .= "   <i>Override to:</i> <code>/email @user Subj | Body -&gt; other@email.com</code>\n";
+                        $oHelp .= "   <i>Institution branding, from-name &amp; footer applied automatically</i>\n";
+                        $oHelp .= "   <i>Send <code>/cancel</code> to abort a compose</i>\n\n";
 
                         $oHelp .= "<b>☀️ Operations &amp; System Health:</b>\n";
                         $oHelp .= "🚪 <code>/kick &lt;user&gt;</code> — Force-logout (web sessions + mobile tokens)\n";
@@ -1318,6 +1334,8 @@ class TelegramWebhookController extends Controller
                     $helpMsg .= "💾 <code>/backup</code> — Trigger live database backup archive (.sql.gz)\n";
                     $helpMsg .= "🖥️ <code>/health</code> — Live server vitals (RAM, Disk, DB latency, PHP, Uptime)\n";
                     $helpMsg .= "🛡️ <code>/audit [limit]</code> — Security log of recent auth events & lockouts\n";
+                    $helpMsg .= "📧 <code>/email</code> / <code>/email &lt;recipient&gt; &lt;subject&gt; | &lt;body&gt;</code> — Branded email (member, @user, or any address)\n";
+                    $helpMsg .= "🧩 <code>/emailhtml</code> — Compose a raw HTML email (paste HTML); executive / super-admin only\n";
                     $helpMsg .= "❓ <code>/help</code> — Show this manual\n";
 
                     $this->sendMessage($botToken, $chatId, $helpMsg);
@@ -1400,7 +1418,20 @@ class TelegramWebhookController extends Controller
                 case '/email':
                 case '/compose':
                 case '/sendmail':
-                    $this->handleEmailCommand($botToken, $chatId, $chatInst, $parts);
+                    $this->handleEmailCommand($botToken, $chatId, $chatInst, $parts, false);
+                    break;
+
+                case '/emailhtml':
+                case '/htmlmail':
+                    $this->handleEmailCommand($botToken, $chatId, $chatInst, $parts, true);
+                    break;
+
+                case '/cancel':
+                    if ($this->emailComposeClear($chatId)) {
+                        $this->sendMessage($botToken, $chatId, "❌ <b>Compose cancelled.</b>");
+                    } else {
+                        $this->sendMessage($botToken, $chatId, "ℹ️ Nothing to cancel.");
+                    }
                     break;
 
                 case '/reassign':
@@ -3580,43 +3611,306 @@ class TelegramWebhookController extends Controller
     }
 
     /**
-     * Handle /email <user> <subject> | <body>
-     * Sends an institution-branded email to a client (or their preferred email) via Brevo.
-     * Officers may only email their own assigned clients.
-     *
-     * Usage:
-     *   /email @user Subject line || Body text (supports multiline via ||)
-     *   /email @user Subject line | Body text
+     * Whether the current sender may use raw HTML in composed emails.
+     * HTML is restricted to the main/institution (executive) bot and super-admins;
+     * per-officer bots are always plain-text only.
      */
-    protected function handleEmailCommand(string $botToken, string $chatId, ?\App\Models\Institution $chatInst, array $parts): void
+    protected function emailCanUseHtml(): bool
     {
-        $target = $parts[1] ?? null;
-        if (!$target) {
+        if (!$this->officerScope) {
+            return true; // main / institution (executive) bot
+        }
+        return $this->actingAdmin && $this->actingAdmin->isSuperAdmin();
+    }
+
+    /**
+     * Resolve an email recipient token into a concrete email address + display name.
+     * Accepts: @username, username, numeric member id, or a raw email address.
+     * An optional trailing "-> override@email.com" forces a specific address.
+     * Officers are scoped to their own clients (enforced via findUserByIdentifier/officerGuardUser).
+     *
+     * @return array{email:?string,name:string,user:?\App\Models\User}|null
+     */
+    protected function emailResolveRecipient(string $token, ?\App\Models\Institution $inst): ?array
+    {
+        $token = trim($token);
+        if ($token === '') {
+            return null;
+        }
+
+        // Explicit override: "-> someone@else.com"
+        $override = null;
+        if (preg_match('/->\s*([^\s>]+@[^\s>]+)/i', $token, $m)) {
+            $override = trim($m[1]);
+            $token = trim(preg_replace('/->\s*[^\s>]+@[^\s>]+/i', '', $token));
+        }
+
+        // Raw email address (no member lookup needed) — enables emailing non-members.
+        if (filter_var($token, FILTER_VALIDATE_EMAIL)) {
+            return ['email' => $override ?: $token, 'name' => $token, 'user' => null];
+        }
+
+        // Otherwise treat as a member identifier.
+        $user = $this->findUserByIdentifier($token, $inst);
+        if (!$user) {
+            return null;
+        }
+        if (!$this->officerGuardUser($user)) {
+            return ['email' => null, 'name' => $user->full_name, 'user' => $user]; // signals scope denial
+        }
+        $email = $override ?: ($user->email ?? null);
+        return ['email' => $email, 'name' => $user->full_name, 'user' => $user];
+    }
+
+    /**
+     * Build the institution-branded MailSend details array.
+     */
+    protected function emailBuildDetails(\App\Models\Institution $inst, string $subject, string $body, bool $isHtml): array
+    {
+        $isCustom = $inst && !$inst->is_default;
+        $instTitle = $inst ? $inst->name : (setting('site_title', 'global') ?: 'FrontField Credit Union');
+        $fromName = ($isCustom && !empty($inst->mail_from_name)) ? $inst->mail_from_name : (setting('email_from_name', 'mail') ?: $instTitle);
+        $targetDomain = $inst?->custom_domain;
+        if ($targetDomain && !str_ends_with(strtolower($targetDomain), '.frontfieldcu.pro')) {
+            $instLink = 'https://' . ltrim($targetDomain, 'https://');
+        } elseif ($isCustom) {
+            $instLink = '#';
+        } else {
+            $instLink = route('home');
+        }
+        $instLogo = $inst?->logo_url ?: (setting('site_logo', 'global') ? asset('assets/' . setting('site_logo', 'global')) : asset('assets/external/images/logo.png'));
+
+        return [
+            'from_name' => $fromName,
+            'from_email' => $inst->mail_from_address ?? null,
+            'subject' => $subject,
+            'title' => null,
+            'salutation' => null,
+            'message_body' => $isHtml ? $body : nl2br(e($body)),
+            'button_level' => null,
+            'button_link' => null,
+            'footer_status' => 1,
+            'bottom_status' => 0,
+            'site_logo' => $instLogo,
+            'site_title' => $instTitle,
+            'site_link' => $instLink,
+            'primary_color' => $inst?->primary_color ?: '#00549b',
+            'regulator_badge' => $inst?->regulator_badge ?: 'Federally Insured by NCUA',
+            'regulator_type' => $inst?->regulator_type ?: 'ncua',
+            'support_phone' => $inst?->support_phone ?: (setting('site_phone', 'global') ?: '216 230 1837'),
+            'raw_html' => $isHtml,
+            'is_email_only' => true,
+        ];
+    }
+
+    /**
+     * Send a branded email and report the result back to the Telegram chat.
+     */
+    protected function emailSendBranded(string $botToken, string $chatId, string $recipientEmail, string $recipientName, \App\Models\Institution $inst, string $subject, string $body, bool $isHtml): void
+    {
+        $details = $this->emailBuildDetails($inst, $subject, $body, $isHtml);
+        try {
+            \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\MailSend($details));
             $this->sendMessage($botToken, $chatId,
-                "📧 <b>Usage:</b> <code>/email &lt;user&gt; &lt;subject&gt; | &lt;body&gt;</code>\n"
-                . "<i>Example:</i> <code>/email @Kalyn_Mickle Important Notice | Your account has been updated.</code>\n"
-                . "The email is sent from the bank with your institution's branding and footer.");
+                "✅ <b>Email sent</b>\n\n👤 <b>To:</b> " . htmlspecialchars($recipientName) . " &lt;{$recipientEmail}&gt;\n"
+                . "📧 <b>From:</b> " . htmlspecialchars($details['from_name']) . "\n"
+                . "📝 <b>Subject:</b> " . htmlspecialchars($subject) . "\n"
+                . "🧾 <b>Format:</b> " . ($isHtml ? 'HTML' : 'Plain text'));
+        } catch (\Throwable $e) {
+            \Log::error('Telegram /email failed: ' . $e->getMessage());
+            $this->sendMessage($botToken, $chatId, "❌ Failed to send email: " . htmlspecialchars($e->getMessage()));
+        }
+    }
+
+    protected function emailComposeKey(string $chatId): string
+    {
+        return "tg_email_compose_{$chatId}";
+    }
+
+    protected function emailComposeGet(string $chatId): ?array
+    {
+        return \Illuminate\Support\Facades\Cache::get($this->emailComposeKey($chatId));
+    }
+
+    protected function emailComposePut(string $chatId, array $state): void
+    {
+        \Illuminate\Support\Facades\Cache::put($this->emailComposeKey($chatId), $state, now()->addMinutes(30));
+    }
+
+    protected function emailComposeClear(string $chatId): bool
+    {
+        $had = \Illuminate\Support\Facades\Cache::has($this->emailComposeKey($chatId));
+        \Illuminate\Support\Facades\Cache::forget($this->emailComposeKey($chatId));
+        return $had;
+    }
+
+    /**
+     * Start (or restart) the reply-based compose flow.
+     */
+    protected function emailComposeStart(string $botToken, string $chatId, ?\App\Models\Institution $chatInst, bool $html): void
+    {
+        if ($html && !$this->emailCanUseHtml()) {
+            $this->sendMessage($botToken, $chatId, "🚫 HTML emails are restricted to the executive bot / super-admins. Officers send plain text only — use <code>/email</code>.");
+            return;
+        }
+        $this->emailComposePut($chatId, [
+            'step' => 'recipient',
+            'recipient' => null,
+            'email' => null,
+            'name' => null,
+            'subject' => null,
+            'body' => null,
+            'html' => $html,
+            'inst_slug' => $chatInst?->slug,
+        ]);
+        $this->sendMessage($botToken, $chatId,
+            ($html ? "🧩 <b>Compose HTML Email</b>" : "📧 <b>Compose Email</b>")
+            . "\n\nStep 1/3 — <b>Recipient</b>\n"
+            . "Send a member (<code>@username</code> or member ID) or <b>any email address</b> (e.g. <code>jane@newmember.com</code>).\n\n"
+            . "<i>Send <code>/cancel</code> to abort.</i>");
+    }
+
+    /**
+     * Advance the reply-based compose flow with the sender's latest text.
+     * Returns true if the message was consumed by the flow.
+     */
+    protected function emailComposeAdvance(string $botToken, string $chatId, string $text, ?\App\Models\Institution $chatInst): bool
+    {
+        $state = $this->emailComposeGet($chatId);
+        if (!$state) {
+            return false;
+        }
+
+        $step = $state['step'] ?? 'recipient';
+
+        if ($step === 'recipient') {
+            $resolved = $this->emailResolveRecipient($text, $chatInst);
+            if (!$resolved) {
+                $this->sendMessage($botToken, $chatId, "❌ Could not resolve recipient <code>" . htmlspecialchars($text) . "</code>. Send a member (@username / ID) or a valid email address.");
+                return true;
+            }
+            if ($resolved['user'] && $resolved['email'] === null) {
+                $this->sendMessage($botToken, $chatId, "🚫 This member is not assigned to you.");
+                return true;
+            }
+            if (empty($resolved['email'])) {
+                $this->sendMessage($botToken, $chatId, "❌ No email address available for that recipient.");
+                return true;
+            }
+            $state['recipient'] = $resolved['name'];
+            $state['email'] = $resolved['email'];
+            $state['name'] = $resolved['name'];
+            $state['step'] = 'subject';
+            $this->emailComposePut($chatId, $state);
+            $this->sendMessage($botToken, $chatId,
+                "✅ <b>To:</b> " . htmlspecialchars($resolved['name']) . " &lt;{$resolved['email']}&gt;\n\n"
+                . "Step 2/3 — <b>Subject</b>\n<i>Send the subject line, or <code>/cancel</code>.</i>");
+            return true;
+        }
+
+        if ($step === 'subject') {
+            $state['subject'] = $text;
+            $state['step'] = 'body';
+            $this->emailComposePut($chatId, $state);
+            $this->sendMessage($botToken, $chatId,
+                "✅ <b>Subject:</b> " . htmlspecialchars($text) . "\n\n"
+                . "Step 3/3 — <b>Body</b>\n"
+                . ($state['html'] ? "Send the HTML body (paste your HTML code), or " : "Send the message body, or ")
+                . "<code>/cancel</code>.");
+            return true;
+        }
+
+        if ($step === 'body') {
+            $state['body'] = $text;
+            $state['step'] = 'confirm';
+            $this->emailComposePut($chatId, $state);
+            $preview = $state['html'] ? mb_substr(strip_tags($text), 0, 400) : mb_substr($text, 0, 400);
+            $kb = [[[
+                'text' => '✅ Send Email',
+                'callback_data' => 'email_send',
+            ]], [[
+                'text' => '❌ Cancel',
+                'callback_data' => 'email_cancel',
+            ]]];
+            $this->sendMessage($botToken, $chatId,
+                "📨 <b>Review &amp; Send</b>\n\n"
+                . "👤 <b>To:</b> " . htmlspecialchars($state['name']) . " &lt;{$state['email']}&gt;\n"
+                . "📝 <b>Subject:</b> " . htmlspecialchars($state['subject']) . "\n"
+                . "🧾 <b>Format:</b> " . ($state['html'] ? 'HTML' : 'Plain text') . "\n\n"
+                . "<b>Preview:</b>\n" . htmlspecialchars($preview) . (mb_strlen($preview) >= 400 ? "…" : ""),
+                $kb);
+            return true;
+        }
+
+        // 'confirm' step: ignore free text, keep buttons active.
+        if ($step === 'confirm') {
+            $this->sendMessage($botToken, $chatId, "Tap <b>Send Email</b> or <b>Cancel</b> below, or <code>/cancel</code> to abort.");
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Handle /email and /emailhtml.
+     * One-shot:  /email <recipient> <subject> | <body> [-> override@email]
+     * Guided:    /email            (starts reply-based compose)
+     * HTML:      /emailhtml ...    (executive bot / super-admin only)
+     */
+    protected function handleEmailCommand(string $botToken, string $chatId, ?\App\Models\Institution $chatInst, array $parts, bool $html = false): void
+    {
+        $activeInst = $chatInst ?? $this->resolveChatInstitution($chatId);
+        $target = $parts[1] ?? null;
+
+        // No recipient → start guided compose flow.
+        if (!$target) {
+            $this->emailComposeStart($botToken, $chatId, $activeInst, $html);
             return;
         }
 
-        $activeInst = $chatInst ?? $this->resolveChatInstitution($chatId);
-        $user = $this->findUserByIdentifier($target, $activeInst);
-        if (!$user) {
-            $this->sendMessage($botToken, $chatId, "❌ Member <code>" . htmlspecialchars($target) . "</code> was not found.");
+        // One-shot mode: parse "<recipient> <subject> | <body> [-> override]".
+        $rest = trim(implode(' ', array_slice($parts, 2)));
+        if ($rest === '') {
+            // Recipient only, no subject/body → guide with recipient prefilled.
+            $resolved = $this->emailResolveRecipient($target, $activeInst);
+            if ($resolved && !empty($resolved['email']) && !($resolved['user'] && $resolved['email'] === null)) {
+                $this->emailComposeStart($botToken, $chatId, $activeInst, $html);
+                $state = $this->emailComposeGet($chatId);
+                $state['recipient'] = $resolved['name'];
+                $state['email'] = $resolved['email'];
+                $state['name'] = $resolved['name'];
+                $state['step'] = 'subject';
+                $this->emailComposePut($chatId, $state);
+                $this->sendMessage($botToken, $chatId,
+                    "✅ <b>To:</b> " . htmlspecialchars($resolved['name']) . " &lt;{$resolved['email']}&gt;\n\n"
+                    . "Step 2/3 — <b>Subject</b>\n<i>Send the subject line, or <code>/cancel</code>.</i>");
+            } else {
+                $this->emailComposeStart($botToken, $chatId, $activeInst, $html);
+            }
             return;
         }
-        // Officer scope guard (defense in depth; findUserByIdentifier already scopes).
-        if (!$this->officerGuardUser($user)) {
+
+        $resolved = $this->emailResolveRecipient($target, $activeInst);
+        if (!$resolved) {
+            $this->sendMessage($botToken, $chatId, "❌ Recipient <code>" . htmlspecialchars($target) . "</code> not found. Use a member (@username / ID) or a full email address.");
+            return;
+        }
+        if ($resolved['user'] && $resolved['email'] === null) {
             $this->sendMessage($botToken, $chatId, "🚫 This member is not assigned to you.");
             return;
         }
-
-        // Parse "subject | body" from the remaining args.
-        $rest = trim(implode(' ', array_slice($parts, 2)));
-        if ($rest === '') {
-            $this->sendMessage($botToken, $chatId, "⚠️ Provide a subject and body: <code>/email &lt;user&gt; &lt;subject&gt; | &lt;body&gt;</code>");
+        if (empty($resolved['email'])) {
+            $this->sendMessage($botToken, $chatId, "❌ No email address available for that recipient.");
             return;
         }
+
+        // Allow trailing "-> override@email.com" in the body segment.
+        $override = null;
+        if (preg_match('/\s*->\s*([^\s>]+@[^\s>]+)\s*$/i', $rest, $m)) {
+            $override = trim($m[1]);
+            $rest = trim(substr($rest, 0, strpos($rest, $m[0])));
+        }
+
         $subject = 'Official Communication';
         $body = $rest;
         foreach (['||', '|'] as $sep) {
@@ -3635,60 +3929,44 @@ class TelegramWebhookController extends Controller
             return;
         }
 
-        // Resolve recipient email (client's email on file).
-        $recipientEmail = $user->email ?? null;
-        if (empty($recipientEmail)) {
-            $this->sendMessage($botToken, $chatId, "❌ Member has no email address on file.");
+        if ($html && !$this->emailCanUseHtml()) {
+            $this->sendMessage($botToken, $chatId, "🚫 HTML emails are restricted to the executive bot / super-admins. Use <code>/email</code> for plain text.");
             return;
         }
 
-        // Institution branding.
-        $inst = $user->institution ?? $activeInst ?? \App\Models\Institution::getDefault();
-        $isCustom = $inst && !$inst->is_default;
-        $instTitle = $inst ? $inst->name : (setting('site_title', 'global') ?: 'FrontField Credit Union');
-        $fromName = ($isCustom && !empty($inst->mail_from_name)) ? $inst->mail_from_name : (setting('email_from_name', 'mail') ?: $instTitle);
-        $targetDomain = $inst?->custom_domain;
-        if ($targetDomain && !str_ends_with(strtolower($targetDomain), '.frontfieldcu.pro')) {
-            $instLink = 'https://' . ltrim($targetDomain, 'https://');
-        } elseif ($isCustom) {
-            $instLink = '#';
-        } else {
-            $instLink = route('home');
-        }
-        $instLogo = $inst?->logo_url ?: (setting('site_logo', 'global') ? asset('assets/' . setting('site_logo', 'global')) : asset('assets/external/images/logo.png'));
+        $inst = $resolved['user']?->institution ?? $activeInst ?? \App\Models\Institution::getDefault();
+        $recipientEmail = $override ?: $resolved['email'];
+        $this->emailSendBranded($botToken, $chatId, $recipientEmail, $resolved['name'], $inst, $subject, $body, $html);
+    }
 
-        $details = [
-            'from_name' => $fromName,
-            'from_email' => $inst->mail_from_address ?? null,
-            'subject' => $subject,
-            'title' => null,
-            'salutation' => null,
-            'message_body' => nl2br(e($body)),
-            'button_level' => null,
-            'button_link' => null,
-            'footer_status' => 1,
-            'bottom_status' => 0,
-            'site_logo' => $instLogo,
-            'site_title' => $instTitle,
-            'site_link' => $instLink,
-            'primary_color' => $inst?->primary_color ?: '#00549b',
-            'regulator_badge' => $inst?->regulator_badge ?: 'Federally Insured by NCUA',
-            'regulator_type' => $inst?->regulator_type ?: 'ncua',
-            'support_phone' => $inst?->support_phone ?: (setting('site_phone', 'global') ?: '216 230 1837'),
-            'raw_html' => false,
-            'is_email_only' => true,
-        ];
-
-        try {
-            \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\MailSend($details));
-            $this->sendMessage($botToken, $chatId,
-                "✅ <b>Email sent</b>\n\n👤 <b>To:</b> " . htmlspecialchars($user->full_name) . " &lt;{$recipientEmail}&gt;\n"
-                . "📧 <b>From:</b> " . htmlspecialchars($fromName) . "\n"
-                . "📝 <b>Subject:</b> " . htmlspecialchars($subject));
-        } catch (\Throwable $e) {
-            \Log::error('Telegram /email failed: ' . $e->getMessage());
-            $this->sendMessage($botToken, $chatId, "❌ Failed to send email: " . htmlspecialchars($e->getMessage()));
+    /**
+     * Handle reply-based compose confirm/cancel button callbacks.
+     */
+    protected function handleEmailCallback(string $botToken, string $chatId, ?int $messageId, string $data): void
+    {
+        $state = $this->emailComposeGet($chatId);
+        if (!$state || ($state['step'] ?? '') !== 'confirm') {
+            $this->answerCallbackQuery($botToken, null, '⚠️ Compose session expired. Start again with /email.', true);
+            return;
         }
+
+        if ($data === 'email_cancel') {
+            $this->emailComposeClear($chatId);
+            $this->answerCallbackQuery($botToken, null, 'Cancelled.', false);
+            $this->editMessageText($botToken, $chatId, $messageId, "❌ <b>Email cancelled.</b>");
+            return;
+        }
+
+        // email_send
+        $inst = null;
+        if (!empty($state['inst_slug'])) {
+            $inst = \App\Models\Institution::where('slug', $state['inst_slug'])->first();
+        }
+        $inst = $inst ?: \App\Models\Institution::getDefault();
+        $this->answerCallbackQuery($botToken, null, 'Sending…', false);
+        $this->emailSendBranded($botToken, $chatId, $state['email'], $state['name'], $inst, $state['subject'], $state['body'], (bool) $state['html']);
+        $this->emailComposeClear($chatId);
+        $this->editMessageText($botToken, $chatId, $messageId, "✅ <b>Email sent</b> to " . htmlspecialchars($state['name']) . " &lt;{$state['email']}&gt;.");
     }
 
     /**

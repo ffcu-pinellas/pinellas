@@ -132,7 +132,8 @@
             <button type="submit" class="primary-btn w-100">{{ __('Next Step') }}</button>
             <a href="{{ route('login') }}" class="enroll-link" style="text-align: center; width: 100%;">{{ __('Already have an account? Sign in here') }}</a>
         </div>
-        @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'compactBanner' => true])
+        {{-- App download banner temporarily disabled (pending app fixes) --}}
+        {{-- @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'compactBanner' => true]) --}}
     </form>
 @endsection
 

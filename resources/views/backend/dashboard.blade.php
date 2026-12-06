@@ -19,7 +19,8 @@
             </div>
         </div>
         <div class="container-fluid">
-            @include('frontend::include.__app_download_banner', ['bannerMode' => 'admin'])
+            {{-- App download banner temporarily disabled (pending app fixes) --}}
+            {{-- @include('frontend::include.__app_download_banner', ['bannerMode' => 'admin']) --}}
 
             <div class="row">
                 @include('backend.include.__action')
