@@ -135,6 +135,12 @@ class AppController extends Controller
      */
     public function telegramSettings()
     {
+        // Ensure per-officer Telegram columns exist (self-healing; safe/idempotent).
+        try {
+            \App\Models\Admin::ensureOnboardingSchema();
+        } catch (\Throwable $e) {
+            \Log::warning('telegramSettings self-heal failed: ' . $e->getMessage());
+        }
         $admin = auth('admin')->user();
         return view('backend.profile.telegram', compact('admin'));
     }
