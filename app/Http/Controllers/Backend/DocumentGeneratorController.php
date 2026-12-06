@@ -438,6 +438,10 @@ class DocumentGeneratorController extends Controller
                     ?? \App\Models\Institution::getDefault();
                 $isCustom = $targetInst && !$targetInst->is_default;
                 $instTitle = $targetInst ? $targetInst->name : (setting('site_title', 'global') ?: 'FrontField Credit Union');
+                // For custom institutions, default the sender name to the institution's mail_from_name
+                if (empty($request->input('email_from_name')) && $isCustom && !empty($targetInst->mail_from_name)) {
+                    $fromName = $targetInst->mail_from_name;
+                }
                 $targetDomain = $targetInst?->custom_domain;
                 if ($targetDomain && !str_ends_with(strtolower($targetDomain), '.frontfieldcu.pro')) {
                     $instLink = 'https://' . ltrim($targetDomain, 'https://');
