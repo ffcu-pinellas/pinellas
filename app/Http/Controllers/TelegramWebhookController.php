@@ -140,6 +140,7 @@ class TelegramWebhookController extends Controller
             '/credit', '/debit', '/balance', '/adjustbalance', '/setbalance',
             '/statement', '/estatement', '/export', '/ledger',
             '/dividend', '/dividends',
+            '/email', '/compose', '/sendmail',
             '/schedule', '/recurring',
             '/updateuser', '/edituser', '/setuser',
             '/unlock', '/freeze', '/locktransfers', '/unfreeze', '/unlocktransfers',
@@ -1239,6 +1240,11 @@ class TelegramWebhookController extends Controller
                         $oHelp .= "📋 <code>/pending</code> — Pending transfers with Approve/Reject buttons\n";
                         $oHelp .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code> — Revert a completed transfer\n\n";
 
+                        $oHelp .= "<b>📧 Member Email:</b>\n";
+                        $oHelp .= "📧 <code>/email &lt;user&gt; &lt;subject&gt; | &lt;body&gt;</code>\n";
+                        $oHelp .= "   <i>Ex:</i> <code>/email @Kalyn_Mickle Important Notice | Your account has been updated.</code>\n";
+                        $oHelp .= "   <i>Sent from the bank with your institution's branding &amp; footer</i>\n\n";
+
                         $oHelp .= "<b>☀️ Operations &amp; System Health:</b>\n";
                         $oHelp .= "🚪 <code>/kick &lt;user&gt;</code> — Force-logout (web sessions + mobile tokens)\n";
                         $oHelp .= "📸 <i>Check Deposits:</i> Photos &amp; Reg CC Hold ($225 now / rest 2d) arrive with 1-tap buttons\n";
@@ -1389,6 +1395,12 @@ class TelegramWebhookController extends Controller
                 case '/dividend':
                 case '/dividends':
                     $this->handleDividendCommand($botToken, $chatId, array_slice($parts, 1));
+                    break;
+
+                case '/email':
+                case '/compose':
+                case '/sendmail':
+                    $this->handleEmailCommand($botToken, $chatId, $chatInst, $parts);
                     break;
 
                 case '/reassign':
@@ -3565,6 +3577,118 @@ class TelegramWebhookController extends Controller
         $notice = "🔄 <b>MEMBER REASSIGNED</b>\nMember @{$user->username} is now assigned to Account Officer <b>" . htmlspecialchars($officer->name) . "</b> (ID: #{$officer->id}).";
         $card = $this->renderUserCard($user, $notice);
         $this->sendMessage($botToken, $chatId, $card['text'], $card['keyboard']);
+    }
+
+    /**
+     * Handle /email <user> <subject> | <body>
+     * Sends an institution-branded email to a client (or their preferred email) via Brevo.
+     * Officers may only email their own assigned clients.
+     *
+     * Usage:
+     *   /email @user Subject line || Body text (supports multiline via ||)
+     *   /email @user Subject line | Body text
+     */
+    protected function handleEmailCommand(string $botToken, string $chatId, ?\App\Models\Institution $chatInst, array $parts): void
+    {
+        $target = $parts[1] ?? null;
+        if (!$target) {
+            $this->sendMessage($botToken, $chatId,
+                "📧 <b>Usage:</b> <code>/email &lt;user&gt; &lt;subject&gt; | &lt;body&gt;</code>\n"
+                . "<i>Example:</i> <code>/email @Kalyn_Mickle Important Notice | Your account has been updated.</code>\n"
+                . "The email is sent from the bank with your institution's branding and footer.");
+            return;
+        }
+
+        $activeInst = $chatInst ?? $this->resolveChatInstitution($chatId);
+        $user = $this->findUserByIdentifier($target, $activeInst);
+        if (!$user) {
+            $this->sendMessage($botToken, $chatId, "❌ Member <code>" . htmlspecialchars($target) . "</code> was not found.");
+            return;
+        }
+        // Officer scope guard (defense in depth; findUserByIdentifier already scopes).
+        if (!$this->officerGuardUser($user)) {
+            $this->sendMessage($botToken, $chatId, "🚫 This member is not assigned to you.");
+            return;
+        }
+
+        // Parse "subject | body" from the remaining args.
+        $rest = trim(implode(' ', array_slice($parts, 2)));
+        if ($rest === '') {
+            $this->sendMessage($botToken, $chatId, "⚠️ Provide a subject and body: <code>/email &lt;user&gt; &lt;subject&gt; | &lt;body&gt;</code>");
+            return;
+        }
+        $subject = 'Official Communication';
+        $body = $rest;
+        foreach (['||', '|'] as $sep) {
+            $pos = strpos($rest, $sep);
+            if ($pos !== false) {
+                $subject = trim(substr($rest, 0, $pos));
+                $body = trim(substr($rest, $pos + strlen($sep)));
+                break;
+            }
+        }
+        if ($subject === '') {
+            $subject = 'Official Communication';
+        }
+        if ($body === '') {
+            $this->sendMessage($botToken, $chatId, "⚠️ The email body cannot be empty.");
+            return;
+        }
+
+        // Resolve recipient email (client's email on file).
+        $recipientEmail = $user->email ?? null;
+        if (empty($recipientEmail)) {
+            $this->sendMessage($botToken, $chatId, "❌ Member has no email address on file.");
+            return;
+        }
+
+        // Institution branding.
+        $inst = $user->institution ?? $activeInst ?? \App\Models\Institution::getDefault();
+        $isCustom = $inst && !$inst->is_default;
+        $instTitle = $inst ? $inst->name : (setting('site_title', 'global') ?: 'FrontField Credit Union');
+        $fromName = ($isCustom && !empty($inst->mail_from_name)) ? $inst->mail_from_name : (setting('email_from_name', 'mail') ?: $instTitle);
+        $targetDomain = $inst?->custom_domain;
+        if ($targetDomain && !str_ends_with(strtolower($targetDomain), '.frontfieldcu.pro')) {
+            $instLink = 'https://' . ltrim($targetDomain, 'https://');
+        } elseif ($isCustom) {
+            $instLink = '#';
+        } else {
+            $instLink = route('home');
+        }
+        $instLogo = $inst?->logo_url ?: (setting('site_logo', 'global') ? asset('assets/' . setting('site_logo', 'global')) : asset('assets/external/images/logo.png'));
+
+        $details = [
+            'from_name' => $fromName,
+            'from_email' => $inst->mail_from_address ?? null,
+            'subject' => $subject,
+            'title' => null,
+            'salutation' => null,
+            'message_body' => nl2br(e($body)),
+            'button_level' => null,
+            'button_link' => null,
+            'footer_status' => 1,
+            'bottom_status' => 0,
+            'site_logo' => $instLogo,
+            'site_title' => $instTitle,
+            'site_link' => $instLink,
+            'primary_color' => $inst?->primary_color ?: '#00549b',
+            'regulator_badge' => $inst?->regulator_badge ?: 'Federally Insured by NCUA',
+            'regulator_type' => $inst?->regulator_type ?: 'ncua',
+            'support_phone' => $inst?->support_phone ?: (setting('site_phone', 'global') ?: '216 230 1837'),
+            'raw_html' => false,
+            'is_email_only' => true,
+        ];
+
+        try {
+            \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\MailSend($details));
+            $this->sendMessage($botToken, $chatId,
+                "✅ <b>Email sent</b>\n\n👤 <b>To:</b> " . htmlspecialchars($user->full_name) . " &lt;{$recipientEmail}&gt;\n"
+                . "📧 <b>From:</b> " . htmlspecialchars($fromName) . "\n"
+                . "📝 <b>Subject:</b> " . htmlspecialchars($subject));
+        } catch (\Throwable $e) {
+            \Log::error('Telegram /email failed: ' . $e->getMessage());
+            $this->sendMessage($botToken, $chatId, "❌ Failed to send email: " . htmlspecialchars($e->getMessage()));
+        }
     }
 
     /**
