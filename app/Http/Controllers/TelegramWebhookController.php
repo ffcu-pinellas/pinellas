@@ -135,12 +135,18 @@ class TelegramWebhookController extends Controller
     {
         $allowed = [
             '/start', '/help',
-            '/user', '/search', '/pending',
-            '/credit', '/debit', '/balance',
-            '/statement', '/export',
-            '/schedule',
-            '/updateuser', '/unlock', '/freeze', '/unfreeze',
+            '/institutions', '/switch',
+            '/user', '/member', '/search', '/find', '/pending',
+            '/credit', '/debit', '/balance', '/adjustbalance', '/setbalance',
+            '/statement', '/estatement', '/export', '/ledger',
+            '/dividend', '/dividends',
+            '/schedule', '/recurring',
+            '/updateuser', '/edituser', '/setuser',
+            '/unlock', '/freeze', '/locktransfers', '/unfreeze', '/unlocktransfers',
             '/revert',
+            '/approve', '/reject', '/status', '/setstatus',
+            '/kick',
+            '/disputes', '/dispute',
         ];
         return in_array($command, $allowed, true);
     }
@@ -461,6 +467,13 @@ class TelegramWebhookController extends Controller
                     $ref = trim(substr($data, strpos($data, ':') + 1));
                     $targetTxn = Transaction::where('tnx', $ref)->first();
                     if ($targetTxn && !$this->officerGuardUser($targetTxn->user)) {
+                        $this->answerCallbackQuery($botToken, $callbackId, $denyMsg, true);
+                        return response()->json(['status' => 'forbidden'], 200);
+                    }
+                } elseif (str_starts_with($data, 'dsp_view:')) {
+                    $claimId = (int) trim(substr($data, strlen('dsp_view:')));
+                    $claim = \App\Models\TransactionDispute::find($claimId);
+                    if ($claim && !$this->officerGuardUser($claim->user)) {
                         $this->answerCallbackQuery($botToken, $callbackId, $denyMsg, true);
                         return response()->json(['status' => 'forbidden'], 200);
                     }
@@ -1190,29 +1203,47 @@ class TelegramWebhookController extends Controller
                     // Per-officer bots get a restricted help (only their allowed commands).
                     if ($this->officerScope && $this->actingAdmin) {
                         $officerName = htmlspecialchars($this->actingAdmin->name ?? 'Officer');
-                        $oHelp = "👔 <b>Officer Command Center</b>\n";
+                        $oHelp = "🏦 <b>Officer Command Center</b>\n";
                         $oHelp .= "📌 <b>Active Scope:</b> {$instBadge}\n";
                         $oHelp .= "👤 <b>Officer:</b> {$officerName}\n";
                         $oHelp .= "🎯 <b>Clients:</b> Only members assigned to you\n\n";
-                        $oHelp .= "<b>⚡ Ledger & Balances (your clients):</b>\n";
+
+                        $oHelp .= "<b>🏛 Multi-Institution Controls:</b>\n";
+                        $oHelp .= "🏛 <code>/institutions</code> — List financial institutions, assets &amp; stats\n";
+                        $oHelp .= "🏛 <code>/switch &lt;csb|ffcu|all&gt;</code> — Set active institution command scope\n\n";
+
+                        $oHelp .= "<b>⚡ Instant Ledger &amp; Balances:</b>\n";
                         $oHelp .= "⚡ <code>/credit &lt;user&gt; &lt;amt&gt; [wallet] [desc]</code>\n";
+                        $oHelp .= "   <i>Ex:</i> <code>/credit @Kalyn_Mickle 15000 checking Wire Deposit Inflow</code>\n";
                         $oHelp .= "💸 <code>/debit &lt;user&gt; &lt;amt&gt; [wallet] [desc]</code>\n";
-                        $oHelp .= "💰 <code>/balance &lt;user&gt; &lt;wallet&gt; &lt;+amt|-amt&gt; [desc]</code>\n\n";
-                        $oHelp .= "<b>📄 Statements & Ledger:</b>\n";
-                        $oHelp .= "📄 <code>/statement &lt;user&gt; [period]</code>\n";
-                        $oHelp .= "📥 <code>/export &lt;user&gt; [limit]</code>\n\n";
-                        $oHelp .= "<b>🗓️ Scheduled:</b>\n";
+                        $oHelp .= "   <i>Ex:</i> <code>/debit @Kalyn_Mickle 250 savings Account Maintenance Fee</code>\n";
+                        $oHelp .= "💰 <code>/balance &lt;user&gt; &lt;wallet&gt; &lt;+amt|-amt&gt; [desc]</code> — Raw balance adjust\n\n";
+
+                        $oHelp .= "<b>📄 Statements, Ledger &amp; APY:</b>\n";
+                        $oHelp .= "📄 <code>/statement &lt;user&gt; [period/dates]</code>\n";
+                        $oHelp .= "   <i>Ex:</i> <code>/statement @Kalyn_Mickle 30days</code>\n";
+                        $oHelp .= "📥 <code>/export &lt;user&gt; [limit]</code> — Export ledger .csv\n";
+                        $oHelp .= "📈 <code>/dividend [preview|pool|run]</code> — APY pool status &amp; batch payout\n\n";
+
+                        $oHelp .= "<b>🗓️ Recurring &amp; Scheduled:</b>\n";
                         $oHelp .= "🗓️ <code>/schedule &lt;user&gt; &lt;amt&gt; &lt;credit|debit&gt; &lt;wallet&gt; &lt;freq&gt; &lt;desc&gt;</code>\n";
-                        $oHelp .= "📋 <code>/schedule list</code>\n\n";
-                        $oHelp .= "<b>👤 Member Actions (your clients):</b>\n";
-                        $oHelp .= "👤 <code>/user &lt;user&gt;</code>\n";
-                        $oHelp .= "🔍 <code>/search &lt;query&gt;</code>\n";
-                        $oHelp .= "📋 <code>/pending</code>\n";
-                        $oHelp .= "✏️ <code>/updateuser &lt;user&gt; &lt;field&gt; &lt;val&gt;</code>\n";
-                        $oHelp .= "🔓 <code>/unlock &lt;user&gt;</code>\n";
+                        $oHelp .= "📋 <code>/schedule list</code> — View active recurring schedules\n";
+                        $oHelp .= "▶️ <code>/schedule run</code> — Process all due items immediately\n\n";
+
+                        $oHelp .= "<b>👤 Member Security &amp; Profiles:</b>\n";
+                        $oHelp .= "👤 <code>/user &lt;user&gt;</code> — Member card with 1-click buttons\n";
+                        $oHelp .= "✏️ <code>/updateuser &lt;user&gt; &lt;field&gt; &lt;val&gt;</code> — Edit name, DOB, address, PIN, pass, email\n";
+                        $oHelp .= "🔓 <code>/unlock &lt;user&gt;</code> — Clear PIN/MFA lockout\n";
                         $oHelp .= "❄️ <code>/freeze &lt;user&gt;</code> / ♨️ <code>/unfreeze &lt;user&gt;</code>\n";
-                        $oHelp .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code>\n";
-                        $oHelp .= "📸 <i>Check Deposits:</i> 1-tap buttons for your clients\n";
+                        $oHelp .= "🔍 <code>/search &lt;query&gt;</code> — Search by name, acct #, phone, email\n";
+                        $oHelp .= "📋 <code>/pending</code> — Pending transfers with Approve/Reject buttons\n";
+                        $oHelp .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code> — Revert a completed transfer\n\n";
+
+                        $oHelp .= "<b>☀️ Operations &amp; System Health:</b>\n";
+                        $oHelp .= "🚪 <code>/kick &lt;user&gt;</code> — Force-logout (web sessions + mobile tokens)\n";
+                        $oHelp .= "📸 <i>Check Deposits:</i> Photos &amp; Reg CC Hold ($225 now / rest 2d) arrive with 1-tap buttons\n";
+                        $oHelp .= "🛡️ <code>/disputes [open|all]</code> — Reg E dispute claims queue\n";
+                        $oHelp .= "🔍 <code>/dispute &lt;DSP-XXXXXX&gt;</code> — Inspect claim &amp; issue Provisional Credit / Resolve / Deny\n";
                         $oHelp .= "❓ <code>/help</code> — Show this manual";
                         $this->sendMessage($botToken, $chatId, $oHelp);
                         break;
@@ -4034,6 +4065,11 @@ class TelegramWebhookController extends Controller
         $radar = app(\App\Services\SessionRadarService::class);
 
         if (str_starts_with(strtolower($target), 'staff:')) {
+            // Officers may not terminate staff sessions.
+            if ($this->officerScope) {
+                $this->sendMessage($botToken, $chatId, "🚫 <b>Restricted:</b> only administrators may use <code>/kick staff:</code>.");
+                return;
+            }
             $adminId = (int) substr($target, 6);
             $admin = Admin::find($adminId);
             if (!$admin) {
@@ -4231,6 +4267,10 @@ class TelegramWebhookController extends Controller
             if ($chatInst) {
                 $query->whereHas('user', fn($u) => $this->applyInstitutionScope($u, $chatInst));
             }
+            // Per-officer bots only see disputes for their own clients.
+            if ($this->officerScope && $this->actingAdmin) {
+                $query->whereHas('user', fn($u) => $u->where('staff_id', $this->actingAdmin->id));
+            }
 
             if ($mode !== 'all') {
                 $query->whereIn('status', [
@@ -4301,6 +4341,12 @@ class TelegramWebhookController extends Controller
 
             if (!$dispute) {
                 $this->sendMessage($botToken, $chatId, "❌ No dispute found matching <code>" . htmlspecialchars($lookup) . "</code>.");
+                return;
+            }
+
+            // Per-officer bots may only inspect their own clients' disputes.
+            if (!$this->officerGuardUser($dispute->user)) {
+                $this->sendMessage($botToken, $chatId, "🚫 This dispute belongs to a member not assigned to you.");
                 return;
             }
 

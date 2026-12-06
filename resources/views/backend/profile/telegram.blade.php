@@ -21,8 +21,7 @@
                     <div class="card">
                         <div class="card-body">
                             <p class="text-muted mb-3">
-                                Connect your <strong>own</strong> Telegram bot to receive notifications and manage only <strong>your assigned clients</strong>.
-                                Your bot is isolated from the institution's main bot and other officers' bots.
+                                Connect your <strong>own</strong> Telegram bot to receive notifications and manage your assigned clients.
                             </p>
                             <form action="{{ route('admin.profile.telegram.update') }}" method="post">
                                 @csrf
@@ -55,10 +54,10 @@
                         <div class="card-body">
                             <h6 class="mb-2">{{ __('How it works') }}</h6>
                             <ul class="text-muted small mb-0">
-                                <li>Only <strong>your assigned clients</strong> appear in your bot.</li>
-                                <li><code>/help</code> shows only the commands your role can use.</li>
-                                <li>Check-deposit approvals route to <strong>your</strong> bot for your clients.</li>
-                                <li>Your bot never affects the institution's main bot.</li>
+                                <li>You'll only see the clients assigned to you.</li>
+                                <li>Send <code>/help</code> anytime to see everything you can do.</li>
+                                <li>Check-deposit approvals come straight to your bot for your clients.</li>
+                                <li>You stay in control, with your administrator able to step in whenever needed.</li>
                             </ul>
                         </div>
                     </div>
