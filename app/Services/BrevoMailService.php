@@ -18,7 +18,7 @@ class BrevoMailService
     /**
      * Direct Brevo API call over HTTPS port 443
      */
-    public static function sendBrevoDirect($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [])
+    public static function sendBrevoDirect($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [], &$messageId = null)
     {
         $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
 
@@ -75,7 +75,18 @@ class BrevoMailService
         curl_close($ch);
 
         if ($httpCode === 201 || $httpCode === 200) {
-            \Log::info("[BrevoMailService] Brevo API: Email dispatched successfully to $toEmail (Subject: $subject).");
+            $parsedId = null;
+            try {
+                $decoded = json_decode((string) $response, true);
+                if (is_array($decoded) && !empty($decoded['messageId'])) {
+                    $parsedId = $decoded['messageId'];
+                }
+            } catch (\Throwable $e) {}
+            if ($parsedId) {
+                $messageId = $parsedId;
+            }
+            \Log::info("[BrevoMailService] Brevo API: Email dispatched successfully to $toEmail (Subject: $subject)"
+                . ($parsedId ? " messageId={$parsedId}" : " messageId=<none>"));
             return true;
         }
 
@@ -124,7 +135,7 @@ class BrevoMailService
     /**
      * Send email using $details array formatted for backend.mail.user-mail-send
      */
-    public static function sendDetails($toEmail, array $details): bool
+    public static function sendDetails($toEmail, array $details, &$messageId = null): bool
     {
         try {
             $subject = $details['subject'] ?? 'Official Account Notification';
@@ -141,7 +152,7 @@ class BrevoMailService
                 ];
             }
 
-            return self::sendBrevoDirect($toEmail, $subject, $html, $senderName, $replyTo, $attachments);
+            return self::sendBrevoDirect($toEmail, $subject, $html, $senderName, $replyTo, $attachments, $messageId);
         } catch (\Throwable $e) {
             \Log::error("[BrevoMailService] sendDetails render error: " . $e->getMessage());
             return false;

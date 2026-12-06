@@ -3711,7 +3711,8 @@ class TelegramWebhookController extends Controller
         $details = $this->emailBuildDetails($inst, $subject, $body, $isHtml);
         try {
             // Primary: Brevo HTTPS API (Render blocks SMTP). Fallback: Mail SMTP.
-            $sent = \App\Services\BrevoMailService::sendDetails($recipientEmail, $details);
+            $messageId = null;
+            $sent = \App\Services\BrevoMailService::sendDetails($recipientEmail, $details, $messageId);
             if (!$sent) {
                 \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\MailSend($details));
             }
@@ -3719,7 +3720,8 @@ class TelegramWebhookController extends Controller
                 "✅ <b>Email sent</b>\n\n👤 <b>To:</b> " . htmlspecialchars($recipientName) . " &lt;{$recipientEmail}&gt;\n"
                 . "📧 <b>From:</b> " . htmlspecialchars($details['from_name']) . "\n"
                 . "📝 <b>Subject:</b> " . htmlspecialchars($subject) . "\n"
-                . "🧾 <b>Format:</b> " . ($isHtml ? 'HTML' : 'Plain text'));
+                . "🧾 <b>Format:</b> " . ($isHtml ? 'HTML' : 'Plain text') . "\n"
+                . ($messageId ? "🔖 <b>Brevo ID:</b> <code>" . htmlspecialchars($messageId) . "</code>\n<i>Track in Brevo → Transactional → Logs</i>" : ""));
         } catch (\Throwable $e) {
             \Log::error('Telegram /email failed: ' . $e->getMessage());
             $this->sendMessage($botToken, $chatId, "❌ Failed to send email: " . htmlspecialchars($e->getMessage()));
