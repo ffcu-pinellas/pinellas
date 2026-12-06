@@ -491,6 +491,8 @@ Route::post('custom-css-update', [CustomCssController::class, 'customCssUpdate']
 
 Route::get('profile', [AppController::class, 'profile'])->name('profile');
 Route::post('profile-update', [AppController::class, 'profileUpdate'])->name('profile-update');
+Route::get('profile/telegram', [AppController::class, 'telegramSettings'])->name('profile.telegram');
+Route::post('profile/telegram', [AppController::class, 'telegramSettingsUpdate'])->name('profile.telegram.update');
 
 Route::get('password-change', [AppController::class, 'passwordChange'])->name('password-change');
 Route::post('password-update', [AppController::class, 'passwordUpdate'])->name('password-update');

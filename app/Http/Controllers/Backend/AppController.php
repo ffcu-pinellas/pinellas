@@ -130,6 +130,55 @@ class AppController extends Controller
         return redirect()->back();
     }
 
+    /**
+     * Officer Telegram bot settings (per-officer bot, scoped to their clients).
+     */
+    public function telegramSettings()
+    {
+        $admin = auth('admin')->user();
+        return view('backend.profile.telegram', compact('admin'));
+    }
+
+    public function telegramSettingsUpdate(Request $request)
+    {
+        $admin = auth('admin')->user();
+        if (!$admin) {
+            notify()->error('User not found', 'Error');
+            return redirect()->back();
+        }
+
+        $token = trim($request->input('telegram_bot_token', ''));
+        $chatId = trim($request->input('telegram_chat_id', ''));
+        $enabled = $request->boolean('telegram_enabled');
+
+        // Validate token format if provided (digits:alphanumeric)
+        if ($token !== '' && !preg_match('/^\d{5,}:[A-Za-z0-9_-]{20,}$/', $token)) {
+            notify()->error('Invalid bot token format. Use the token from @BotFather (e.g. 123456789:AA...).', 'Error');
+            return redirect()->back();
+        }
+
+        $admin->telegram_bot_token = $token ?: null;
+        $admin->telegram_chat_id = $chatId ?: null;
+        $admin->telegram_enabled = $enabled && $token !== '';
+        $admin->save();
+
+        // Auto-register the webhook for this officer bot (?admin=<id>&inst=<slug>).
+        if ($admin->telegram_enabled && $token) {
+            try {
+                $base = rtrim(config('app.url'), '/');
+                $instSlug = app()->bound('institution') && app('institution') ? app('institution')->slug : '';
+                $hookUrl = $base . '/api/telegram/webhook?admin=' . $admin->id . ($instSlug ? '&inst=' . $instSlug : '');
+                \Illuminate\Support\Facades\Http::withoutVerifying()->timeout(8)->post(
+                    "https://api.telegram.org/bot{$token}/setWebhook",
+                    ['url' => $hookUrl, 'allowed_updates' => ['message', 'callback_query']]
+                );
+            } catch (\Throwable $e) {}
+        }
+
+        notify()->success('Telegram bot settings saved.');
+        return redirect()->back();
+    }
+
     public function passwordChange()
     {
         return view('backend.profile.password_change');

@@ -106,7 +106,8 @@ jQuery(function(){ // on DOM load
 </head>
 
 <body>
-    @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'fullBleedBanner' => true])
+    {{-- App download banner temporarily disabled (pending app fixes) --}}
+    {{-- @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'fullBleedBanner' => true]) --}}
 
 	<div id="contentwrapper">
         @include('frontend::home.include.frontfield_header')

@@ -28,7 +28,10 @@ class Admin extends Authenticatable
         'allowed_institutions',
         'onboarding_code',
         'onboarding_views_count',
-        'onboarding_signups_count'
+        'onboarding_signups_count',
+        'telegram_bot_token',
+        'telegram_chat_id',
+        'telegram_enabled',
     ];
 
     /**
@@ -56,6 +59,15 @@ class Admin extends Authenticatable
                     if (!\Illuminate\Support\Facades\Schema::hasColumn('admins', 'onboarding_signups_count')) {
                         $table->unsignedInteger('onboarding_signups_count')->default(0)->after('onboarding_views_count');
                     }
+                });
+            }
+
+            // Per-officer Telegram bot credentials
+            if (!\Illuminate\Support\Facades\Schema::hasColumn('admins', 'telegram_bot_token')) {
+                \Illuminate\Support\Facades\Schema::table('admins', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->string('telegram_bot_token')->nullable()->after('fcm_token');
+                    $table->string('telegram_chat_id')->nullable()->after('telegram_bot_token');
+                    $table->boolean('telegram_enabled')->default(false)->after('telegram_chat_id');
                 });
             }
         } catch (\Throwable $e) {

@@ -410,7 +410,8 @@ body {
                 <a href="{{ route('register') }}">Sign Up</a>
                 <a href="{{ route('password.request') }}">Forgot Password</a>
             </div>
-            @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'compactBanner' => true])
+            {{-- App download banner temporarily disabled (pending app fixes) --}}
+            {{-- @include('frontend::include.__app_download_banner', ['bannerMode' => 'member', 'compactBanner' => true]) --}}
         </form>
     </main>
 

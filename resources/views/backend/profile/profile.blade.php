@@ -189,6 +189,12 @@
                 </div>
             </form>
 
+            <div class="mt-3">
+                <a href="{{ route('admin.profile.telegram') }}" class="site-btn-sm primary-btn">
+                    <i data-lucide="send"></i> {{ __('Telegram Bot Settings') }}
+                </a>
+            </div>
+
         </div>
     </div>
 @endsection

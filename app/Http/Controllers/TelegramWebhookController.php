@@ -25,6 +25,11 @@ class TelegramWebhookController extends Controller
 
     protected TelegramApprovalService $approvalService;
 
+    /** Acting officer (per-officer bot) resolved for this webhook request. */
+    protected ?\App\Models\Admin $actingAdmin = null;
+    /** True when the request came through a per-officer bot (scoped to their clients). */
+    protected bool $officerScope = false;
+
     public function __construct(TelegramApprovalService $approvalService)
     {
         $this->approvalService = $approvalService;
@@ -35,6 +40,11 @@ class TelegramWebhookController extends Controller
      */
     protected function getCredentials(?\App\Models\Institution $institution = null): array
     {
+        // Per-officer bot takes precedence: use the officer's own token + chat.
+        if ($this->officerScope && $this->actingAdmin && !empty($this->actingAdmin->telegram_bot_token)) {
+            return [$this->actingAdmin->telegram_bot_token, (string) ($this->actingAdmin->telegram_chat_id ?? '')];
+        }
+
         $botToken = (!empty($institution?->telegram_bot_token))
             ? $institution->telegram_bot_token
             : (Setting::get('telegram_bot_token', 'telegram') ?: env('TELEGRAM_BOT_TOKEN'));
@@ -74,6 +84,68 @@ class TelegramWebhookController extends Controller
     }
 
     /**
+     * Resolve the acting officer for a per-officer bot webhook.
+     * Reads ?admin=<id> from the webhook URL. Returns null for the default institution bot.
+     */
+    protected function resolveActingAdmin(Request $request): ?\App\Models\Admin
+    {
+        $adminParam = $request->query('admin');
+        if (empty($adminParam)) {
+            return null;
+        }
+        try {
+            $admin = \App\Models\Admin::find((int) $adminParam);
+            if ($admin && !empty($admin->telegram_bot_token)) {
+                return $admin;
+            }
+        } catch (\Throwable $e) {}
+        return null;
+    }
+
+    /**
+     * Apply officer scoping to a User query: an officer only ever sees their assigned clients.
+     */
+    protected function officerUserQuery($query)
+    {
+        if ($this->officerScope && $this->actingAdmin) {
+            return $query->where('staff_id', $this->actingAdmin->id);
+        }
+        return $query;
+    }
+
+    /**
+     * Guard a resolved user for officer scope. Returns true if the officer may act on this user.
+     */
+    protected function officerGuardUser($user): bool
+    {
+        if (!$this->officerScope || !$this->actingAdmin) {
+            return true; // default bot: no officer restriction
+        }
+        if (!$user) {
+            return false;
+        }
+        return (int) $user->staff_id === (int) $this->actingAdmin->id;
+    }
+
+    /**
+     * Commands a per-officer bot may use. Anything not listed is denied for officers
+     * (super-admin / institution bot keeps full access).
+     */
+    protected function isOfficerAllowedCommand(string $command): bool
+    {
+        $allowed = [
+            '/start', '/help',
+            '/user', '/search', '/pending',
+            '/credit', '/debit', '/balance',
+            '/statement', '/export',
+            '/schedule',
+            '/updateuser', '/unlock', '/freeze', '/unfreeze',
+            '/revert',
+        ];
+        return in_array($command, $allowed, true);
+    }
+
+    /**
      * Check if sender is authorized admin or matching institution group.
      */
     protected function isAuthorized(string|int $senderId, string|int $chatId): bool
@@ -84,6 +156,19 @@ class TelegramWebhookController extends Controller
         // Clean IDs (strip leading -100 or - for flexible group / supergroup matching)
         $cleanSender = ltrim(preg_replace('/^-100/', '', $senderStr), '-');
         $cleanChat = ltrim(preg_replace('/^-100/', '', $chatStr), '-');
+
+        // Per-officer bot: authorize ONLY the officer's own chat / telegram id.
+        if ($this->officerScope && $this->actingAdmin) {
+            $officerChat = (string) ($this->actingAdmin->telegram_chat_id ?? '');
+            $officerTgId = (string) ($this->actingAdmin->telegram_id ?? '');
+            if ($officerChat !== '' && ($chatStr === $officerChat || $cleanChat === ltrim(preg_replace('/^-100/', '', $officerChat), '-'))) {
+                return true;
+            }
+            if ($officerTgId !== '' && ($senderStr === $officerTgId || $cleanSender === $officerTgId)) {
+                return true;
+            }
+            return false; // officers cannot use any other chat
+        }
 
         // Check cached authorized IDs (cached 5 minutes, fast memory lookup)
         $authorizedIds = \Illuminate\Support\Facades\Cache::remember('telegram_authorized_chat_ids', 300, function () {
@@ -301,6 +386,19 @@ class TelegramWebhookController extends Controller
             } catch (\Throwable $e) {}
         }
 
+        // Per-officer bot? Resolve the acting officer and enable scoping.
+        $this->actingAdmin = $this->resolveActingAdmin($request);
+        $this->officerScope = $this->actingAdmin !== null;
+        if ($this->officerScope && $chatInst && $this->actingAdmin) {
+            // Officers are bound to their own institution context.
+            try {
+                $officerInst = $this->actingAdmin->institution ?? $chatInst;
+                if ($officerInst) {
+                    app()->instance('institution', $officerInst);
+                }
+            } catch (\Throwable $e) {}
+        }
+
         [$botToken, $configuredChatId] = $this->getCredentials($chatInst);
 
         if (!$botToken) {
@@ -342,6 +440,31 @@ class TelegramWebhookController extends Controller
                 Log::warning("Unauthorized Telegram button click from ID: {$fromId}");
                 $this->answerCallbackQuery($botToken, $callbackId, '⛔ Unauthorized access denied.', true);
                 return response()->json(['status' => 'unauthorized'], 200);
+            }
+
+            // Per-officer scope: button callbacks may ONLY touch the officer's own clients.
+            if ($this->officerScope && $this->actingAdmin) {
+                $denyMsg = '🚫 This member is not assigned to you.';
+                if (preg_match('/^usr_[a-z]+:(\d+)/i', $data, $m)) {
+                    if (!$this->officerGuardUser(User::find((int) $m[1]))) {
+                        $this->answerCallbackQuery($botToken, $callbackId, $denyMsg, true);
+                        return response()->json(['status' => 'forbidden'], 200);
+                    }
+                } elseif (str_starts_with($data, 'rdep_')) {
+                    $refId = (int) trim(substr($data, strpos($data, ':') + 1));
+                    $targetDep = \App\Models\RemoteDeposit::find($refId);
+                    if ($targetDep && !$this->officerGuardUser($targetDep->user)) {
+                        $this->answerCallbackQuery($botToken, $callbackId, $denyMsg, true);
+                        return response()->json(['status' => 'forbidden'], 200);
+                    }
+                } elseif (str_starts_with($data, 'txn_appr:') || str_starts_with($data, 'txn_rejc:')) {
+                    $ref = trim(substr($data, strpos($data, ':') + 1));
+                    $targetTxn = Transaction::where('tnx', $ref)->first();
+                    if ($targetTxn && !$this->officerGuardUser($targetTxn->user)) {
+                        $this->answerCallbackQuery($botToken, $callbackId, $denyMsg, true);
+                        return response()->json(['status' => 'forbidden'], 200);
+                    }
+                }
             }
 
             // Resolve chat institution for scope if needed; match record owner if approving/rejecting
@@ -1052,11 +1175,48 @@ class TelegramWebhookController extends Controller
             $rawCommand = strtolower($parts[0] ?? '');
             $command = preg_replace('/@[\w_]+$/', '', $rawCommand);
 
+            // Per-officer bots: block any command outside their allowed set (no leakages).
+            if ($this->officerScope && !$this->isOfficerAllowedCommand($command)) {
+                $this->sendMessage($botToken, (string) $chatId, "🚫 <b>Restricted:</b> <code>{$command}</code> is not available for your officer bot. Your bot is limited to your assigned clients.");
+                return response()->json(['status' => 'restricted'], 200);
+            }
+
             switch ($command) {
                 case '/start':
                 case '/help':
                     $activeInst = $chatInst ?? $this->resolveChatInstitution($chatId);
                     $instBadge = $activeInst ? "🏛 <b>{$activeInst->name} ({$activeInst->short_name})</b>" : "🌐 <b>FrontField Credit Union (Global)</b>";
+
+                    // Per-officer bots get a restricted help (only their allowed commands).
+                    if ($this->officerScope && $this->actingAdmin) {
+                        $officerName = htmlspecialchars($this->actingAdmin->name ?? 'Officer');
+                        $oHelp = "👔 <b>Officer Command Center</b>\n";
+                        $oHelp .= "📌 <b>Active Scope:</b> {$instBadge}\n";
+                        $oHelp .= "👤 <b>Officer:</b> {$officerName}\n";
+                        $oHelp .= "🎯 <b>Clients:</b> Only members assigned to you\n\n";
+                        $oHelp .= "<b>⚡ Ledger & Balances (your clients):</b>\n";
+                        $oHelp .= "⚡ <code>/credit &lt;user&gt; &lt;amt&gt; [wallet] [desc]</code>\n";
+                        $oHelp .= "💸 <code>/debit &lt;user&gt; &lt;amt&gt; [wallet] [desc]</code>\n";
+                        $oHelp .= "💰 <code>/balance &lt;user&gt; &lt;wallet&gt; &lt;+amt|-amt&gt; [desc]</code>\n\n";
+                        $oHelp .= "<b>📄 Statements & Ledger:</b>\n";
+                        $oHelp .= "📄 <code>/statement &lt;user&gt; [period]</code>\n";
+                        $oHelp .= "📥 <code>/export &lt;user&gt; [limit]</code>\n\n";
+                        $oHelp .= "<b>🗓️ Scheduled:</b>\n";
+                        $oHelp .= "🗓️ <code>/schedule &lt;user&gt; &lt;amt&gt; &lt;credit|debit&gt; &lt;wallet&gt; &lt;freq&gt; &lt;desc&gt;</code>\n";
+                        $oHelp .= "📋 <code>/schedule list</code>\n\n";
+                        $oHelp .= "<b>👤 Member Actions (your clients):</b>\n";
+                        $oHelp .= "👤 <code>/user &lt;user&gt;</code>\n";
+                        $oHelp .= "🔍 <code>/search &lt;query&gt;</code>\n";
+                        $oHelp .= "📋 <code>/pending</code>\n";
+                        $oHelp .= "✏️ <code>/updateuser &lt;user&gt; &lt;field&gt; &lt;val&gt;</code>\n";
+                        $oHelp .= "🔓 <code>/unlock &lt;user&gt;</code>\n";
+                        $oHelp .= "❄️ <code>/freeze &lt;user&gt;</code> / ♨️ <code>/unfreeze &lt;user&gt;</code>\n";
+                        $oHelp .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code>\n";
+                        $oHelp .= "📸 <i>Check Deposits:</i> 1-tap buttons for your clients\n";
+                        $oHelp .= "❓ <code>/help</code> — Show this manual";
+                        $this->sendMessage($botToken, $chatId, $oHelp);
+                        break;
+                    }
 
                     $helpMsg = "🏦 <b>Executive Command Center</b>\n";
                     $helpMsg .= "📌 <b>Active Scope:</b> {$instBadge}\n\n";
@@ -1457,6 +1617,10 @@ class TelegramWebhookController extends Controller
         if ($chatInst) {
             $pendingQuery->whereHas('user', fn($q) => $this->applyInstitutionScope($q, $chatInst));
         }
+        // Per-officer bots only see pending items for their own clients.
+        if ($this->officerScope && $this->actingAdmin) {
+            $pendingQuery->whereHas('user', fn($q) => $q->where('staff_id', $this->actingAdmin->id));
+        }
 
         $pendingTxns = $pendingQuery->latest()
             ->take(10)
@@ -1808,6 +1972,10 @@ class TelegramWebhookController extends Controller
         $query = User::query();
         if ($inst) {
             $this->applyInstitutionScope($query, $inst);
+        }
+        // Per-officer bots can ONLY resolve their own assigned clients.
+        if ($this->officerScope && $this->actingAdmin) {
+            $query->where('staff_id', $this->actingAdmin->id);
         }
 
         // 1. By Numeric ID
@@ -3085,6 +3253,10 @@ class TelegramWebhookController extends Controller
 
         if ($chatInst) {
             $this->applyInstitutionScope($searchQuery, $chatInst);
+        }
+        // Per-officer bots only search their own assigned clients.
+        if ($this->officerScope && $this->actingAdmin) {
+            $searchQuery->where('staff_id', $this->actingAdmin->id);
         }
 
         $results = $searchQuery->limit(6)->get();

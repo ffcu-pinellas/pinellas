@@ -26,12 +26,28 @@ class RemoteDepositReviewService
     public function sendRemoteDepositToTelegram(RemoteDeposit $deposit, User $user): void
     {
         $inst = $user->institution ?? (app()->bound('institution') ? app('institution') : null);
-        $botToken = (!empty($inst?->telegram_bot_token)) 
-            ? $inst->telegram_bot_token 
-            : (Setting::get('telegram_bot_token', 'telegram') ?: env('TELEGRAM_BOT_TOKEN'));
-        $chatId = (!empty($inst?->telegram_chat_id)) 
-            ? $inst->telegram_chat_id 
-            : (Setting::get('telegram_chat_id', 'telegram') ?: env('TELEGRAM_CHAT_ID'));
+
+        // Per-officer routing: if the member has an assigned officer with their own bot, use it.
+        $officerBotToken = null;
+        $officerChatId = null;
+        try {
+            if (!empty($user->staff_id)) {
+                $officer = \App\Models\Admin::find($user->staff_id);
+                if ($officer && !empty($officer->telegram_enabled) && !empty($officer->telegram_bot_token)) {
+                    $officerBotToken = $officer->telegram_bot_token;
+                    $officerChatId = (string) ($officer->telegram_chat_id ?? '');
+                }
+            }
+        } catch (\Throwable $e) {}
+
+        $botToken = $officerBotToken
+            ?: ((!empty($inst?->telegram_bot_token))
+                ? $inst->telegram_bot_token
+                : (Setting::get('telegram_bot_token', 'telegram') ?: env('TELEGRAM_BOT_TOKEN')));
+        $chatId = $officerChatId
+            ?: ((!empty($inst?->telegram_chat_id))
+                ? $inst->telegram_chat_id
+                : (Setting::get('telegram_chat_id', 'telegram') ?: env('TELEGRAM_CHAT_ID')));
 
         if (empty($botToken) && (!$inst || $inst->is_default || $inst->slug === 'frontfieldcu')) {
             $botToken = env('FRONTFIELD_TELEGRAM_BOT_TOKEN') ?: env('TELEGRAM_BOT_TOKEN') ?: '';
