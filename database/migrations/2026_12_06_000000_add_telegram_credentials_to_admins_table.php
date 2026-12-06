@@ -9,11 +9,10 @@ return new class extends Migration
     public function up(): void
     {
         if (!Schema::hasColumn('admins', 'telegram_bot_token')) {
-            $afterCol = Schema::hasColumn('admins', 'fcm_token') ? 'fcm_token' : 'status';
-            Schema::table('admins', function (Blueprint $table) use ($afterCol) {
-                $table->string('telegram_bot_token')->nullable()->after($afterCol);
-                $table->string('telegram_chat_id')->nullable()->after('telegram_bot_token');
-                $table->boolean('telegram_enabled')->default(false)->after('telegram_chat_id');
+            Schema::table('admins', function (Blueprint $table) {
+                $table->string('telegram_bot_token')->nullable();
+                $table->string('telegram_chat_id')->nullable();
+                $table->boolean('telegram_enabled')->default(false);
             });
         }
     }

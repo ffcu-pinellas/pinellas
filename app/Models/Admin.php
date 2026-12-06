@@ -64,11 +64,10 @@ class Admin extends Authenticatable
 
             // Per-officer Telegram bot credentials
             if (!\Illuminate\Support\Facades\Schema::hasColumn('admins', 'telegram_bot_token')) {
-                $afterCol = \Illuminate\Support\Facades\Schema::hasColumn('admins', 'fcm_token') ? 'fcm_token' : 'status';
-                \Illuminate\Support\Facades\Schema::table('admins', function (\Illuminate\Database\Schema\Blueprint $table) use ($afterCol) {
-                    $table->string('telegram_bot_token')->nullable()->after($afterCol);
-                    $table->string('telegram_chat_id')->nullable()->after('telegram_bot_token');
-                    $table->boolean('telegram_enabled')->default(false)->after('telegram_chat_id');
+                \Illuminate\Support\Facades\Schema::table('admins', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->string('telegram_bot_token')->nullable();
+                    $table->string('telegram_chat_id')->nullable();
+                    $table->boolean('telegram_enabled')->default(false);
                 });
             }
         } catch (\Throwable $e) {
