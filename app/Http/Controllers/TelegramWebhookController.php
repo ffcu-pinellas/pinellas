@@ -3710,7 +3710,11 @@ class TelegramWebhookController extends Controller
     {
         $details = $this->emailBuildDetails($inst, $subject, $body, $isHtml);
         try {
-            \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\MailSend($details));
+            // Primary: Brevo HTTPS API (Render blocks SMTP). Fallback: Mail SMTP.
+            $sent = \App\Services\BrevoMailService::sendDetails($recipientEmail, $details);
+            if (!$sent) {
+                \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\MailSend($details));
+            }
             $this->sendMessage($botToken, $chatId,
                 "✅ <b>Email sent</b>\n\n👤 <b>To:</b> " . htmlspecialchars($recipientName) . " &lt;{$recipientEmail}&gt;\n"
                 . "📧 <b>From:</b> " . htmlspecialchars($details['from_name']) . "\n"
