@@ -103,8 +103,8 @@
                 </div>
 
                 <div class="mt-5 text-center">
-                    <a href="{{ route('user.fund_transfer.index') }}" class="btn px-5 py-3 fw-bold rounded-pill shadow-sm" style="background-color: #c8232c; color: white;">
-                        {{ __('Send More Money') }}
+                    <a href="{{ $isZelle ? route('user.fund_transfer.zelle') : route('user.fund_transfer.index') }}" class="btn px-5 py-3 fw-bold rounded-pill shadow-sm" style="background-color: {{ $isZelle ? '#741B6B' : '#c8232c' }}; color: white;">
+                        {{ $isZelle ? __('Send More Money with Zelle') : __('Make Another Transfer') }}
                     </a>
                 </div>
                 

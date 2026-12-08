@@ -25,7 +25,28 @@
 </div>
 <!--/Full Layout-->
 
+<!-- Mobile Admin Bottom Navigation Dock -->
+<nav class="ff-admin-mobile-dock" aria-label="Admin Quick Navigation">
+    <a href="{{ route('admin.dashboard') }}" class="ff-admin-dock-item {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
+        <i data-lucide="layout-dashboard"></i>
+        <span>Overview</span>
+    </a>
+    <a href="{{ route('admin.fund.transfer.pending') }}" class="ff-admin-dock-item {{ request()->routeIs('admin.fund.transfer*') ? 'active' : '' }}">
+        <i data-lucide="clock"></i>
+        <span>Pending</span>
+    </a>
+    <a href="{{ route('admin.user.index') }}" class="ff-admin-dock-item {{ request()->routeIs('admin.user*') ? 'active' : '' }}">
+        <i data-lucide="users"></i>
+        <span>Members</span>
+    </a>
+    <button type="button" class="ff-admin-dock-item" onclick="var l=document.querySelector('.layout'); if(l){ l.classList.toggle('nav-folded'); }">
+        <i data-lucide="menu"></i>
+        <span>Menu</span>
+    </button>
+</nav>
+
 @include('backend.include.__script')
+<script src="{{ asset('assets/frontend/js/native-app-shell.js') }}?v=1.0"></script>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
@@ -97,6 +118,16 @@
         document.addEventListener('submit', function () { startNavProgress(); });
         window.addEventListener('pageshow', function () {
             if (prog) { prog.classList.remove('active'); prog.style.width = '0%'; }
+        });
+
+        // Wrap any bare tables on mobile so wide tables scroll horizontally instead of cutting off the page
+        document.querySelectorAll('.main-content table').forEach(function (tbl) {
+            if (!tbl.closest('.table-responsive') && !tbl.closest('.site-table')) {
+                const wrap = document.createElement('div');
+                wrap.className = 'table-responsive';
+                tbl.parentNode.insertBefore(wrap, tbl);
+                wrap.appendChild(tbl);
+            }
         });
     });
 </script>

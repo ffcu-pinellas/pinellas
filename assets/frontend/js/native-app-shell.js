@@ -29,6 +29,13 @@
                     -webkit-tap-highlight-color: transparent;
                     overscroll-behavior-y: contain;
                     touch-action: manipulation;
+                    max-width: 100vw;
+                    overflow-x: hidden;
+                    animation: ffNativePageEnter 0.14s ease-out;
+                }
+                @keyframes ffNativePageEnter {
+                    from { opacity: 0.88; transform: translate3d(0, 4px, 0); }
+                    to { opacity: 1; transform: translate3d(0, 0, 0); }
                 }
                 html.ff-native-app a, html.ff-native-app button {
                     transition: transform 0.1s ease, opacity 0.12s ease;

@@ -26,7 +26,7 @@
                 @include('backend.include.__action')
                 @include('backend.include.__data_card')
                 @can('site-statistics-chart')
-                <div class="col-xl-8 col-lg-8 col-md-8 col-sm-8">
+                <div class="col-xl-8 col-lg-8 col-md-8 col-12">
                     <div class="site-chart">
                         <div class="site-card">
                             <div class="site-card-header">
@@ -44,7 +44,7 @@
                 @endcan
 
                 @can('fund-transfer-statistics')
-                <div class="col-xl-4 col-lg-4 col-md-4 col-sm-4">
+                <div class="col-xl-4 col-lg-4 col-md-4 col-12">
                     <div class="site-chart">
                         <div class="site-card">
                             <div class="site-card-header">

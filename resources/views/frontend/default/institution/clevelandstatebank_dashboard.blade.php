@@ -2855,61 +2855,72 @@ body {
         </div>
     </div>
 
-    {{-- ── 6.5. TRANSFER REVIEW MODAL ── --}}
+    {{-- ── 6.5. TRANSFER REVIEW MODAL (FFCU-STYLE AUTHENTIC BANKING REVIEW) ── --}}
     <div class="modal fade" id="csbTransferReviewModal" tabindex="-1" aria-hidden="true" style="z-index: 2055;">
-        <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
-            <div class="modal-content border-0 shadow-lg text-center" style="border-radius: 16px; overflow: hidden;">
-                <div class="modal-header py-3 px-4 text-white" style="background: linear-gradient(135deg, #c8232c 0%, #8b0000 100%);">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="fa-solid fa-clipboard-check fs-5"></i>
-                        <h5 class="modal-title fw-bold mb-0" style="font-size: 15px; letter-spacing: 0.5px;">REVIEW TRANSFER DETAILS</h5>
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 470px;">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                <div class="modal-header py-3 px-4 text-white border-0" id="csbReviewHeaderBar" style="background: linear-gradient(135deg, #c8232c 0%, #8f141c 100%);">
+                    <div class="d-flex align-items-center gap-3">
+                        <img src="{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}" alt="{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}" style="height: 24px; max-width: 145px; object-fit: contain;" onerror="this.style.display='none';">
+                        <div style="width: 1px; height: 18px; background: rgba(255,255,255,0.3);"></div>
+                        <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" id="csbReviewZelleLogo" alt="Zelle" class="d-none" style="height: 20px; width: auto; object-fit: contain;">
+                        <span id="csbReviewRegulatorText" class="text-white fw-bold text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Member {{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }}</span>
                     </div>
-                    <button type="button" class="btn-close btn-close-white" onclick="csbReturnToMoveMoney()"></button>
+                    <button type="button" class="btn-close btn-close-white" onclick="csbReturnToMoveMoney()" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4 text-center">
+                    <h5 class="fw-bold text-dark mb-1" id="csbReviewHeadingTitle">Review Payment</h5>
+                    <p class="small text-muted mb-3" id="csbReviewSubtitle">Please verify all recipient and account details before authorizing.</p>
+
                     <div class="mb-3">
-                        <span class="badge px-3 py-2 rounded-pill font-monospace" id="csbReviewTypeBadge" style="background: rgba(200, 35, 44, 0.1); color: #c8232c; font-size: 11.5px;">EXTERNAL ACH</span>
-                        <div class="display-6 fw-bold text-dark mt-2" id="csbReviewAmount">$0.00</div>
-                        <div class="extra-small text-muted" id="csbReviewFeeText">No Transfer Fee • Standard Settlement</div>
+                        <span class="badge px-3 py-1 rounded-pill font-monospace" id="csbReviewTypeBadge" style="background: rgba(200, 35, 44, 0.1); color: #c8232c; font-size: 11px;">ACH TRANSFER</span>
+                        <div class="display-6 fw-bold mt-2" id="csbReviewAmount" style="color: #0f172a;">$0.00</div>
+                        <div class="extra-small text-muted" id="csbReviewFeeText">Transfer Fee: $0.00</div>
                     </div>
 
-                    <div class="p-3 rounded-3 bg-light text-start border mb-4" style="font-size: 13.5px;">
-                        <div class="d-flex justify-content-between py-2 border-bottom">
-                            <span class="text-muted">From Account</span>
-                            <span class="fw-bold text-dark" id="csbReviewFromAcc">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between py-2 border-bottom">
-                            <span class="text-muted">Recipient / To</span>
-                            <span class="fw-bold text-dark text-end" id="csbReviewToAcc">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between py-2 border-bottom d-none" id="csbReviewBankRow">
-                            <span class="text-muted">Receiving Bank</span>
-                            <span class="fw-bold text-dark text-end" id="csbReviewBank">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between py-2 border-bottom d-none" id="csbReviewRoutingRow">
-                            <span class="text-muted">Routing / ABA</span>
-                            <span class="font-monospace text-dark" id="csbReviewRouting">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between py-2 border-bottom" id="csbReviewFrequencyRow">
-                            <span class="text-muted">Frequency</span>
-                            <span class="fw-semibold text-dark" id="csbReviewFrequency">One-time Transfer</span>
-                        </div>
-                        <div class="d-flex justify-content-between py-2 border-bottom d-none" id="csbReviewMemoRow">
-                            <span class="text-muted">Memo / Purpose</span>
-                            <span class="text-dark text-end" id="csbReviewMemo">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between pt-2">
-                            <span class="text-muted">Estimated Delivery</span>
-                            <span class="text-success fw-bold" id="csbReviewDelivery">Immediate (Within minutes)</span>
+                    <div class="card border bg-light rounded-3 text-start mb-4" style="font-size: 13px;">
+                        <div class="card-body p-0">
+                            <div class="d-flex justify-content-between px-3 py-2 border-bottom">
+                                <span class="text-muted fw-semibold">From Account</span>
+                                <span class="fw-bold text-dark text-end" id="csbReviewFromAcc">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between px-3 py-2 border-bottom">
+                                <span class="text-muted fw-semibold">To Recipient</span>
+                                <span class="fw-bold text-dark text-end" id="csbReviewToAcc">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between px-3 py-2 border-bottom d-none" id="csbReviewBankRow">
+                                <span class="text-muted fw-semibold">Receiving Institution</span>
+                                <span class="fw-bold text-dark text-end" id="csbReviewBank">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between px-3 py-2 border-bottom d-none" id="csbReviewRoutingRow">
+                                <span class="text-muted fw-semibold">Routing / ABA</span>
+                                <span class="font-monospace fw-semibold text-dark" id="csbReviewRouting">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between px-3 py-2 border-bottom" id="csbReviewFrequencyRow">
+                                <span class="text-muted fw-semibold">Frequency</span>
+                                <span class="fw-semibold text-dark" id="csbReviewFrequency">One-time</span>
+                            </div>
+                            <div class="d-flex justify-content-between px-3 py-2 border-bottom d-none" id="csbReviewMemoRow">
+                                <span class="text-muted fw-semibold">Memo</span>
+                                <span class="text-dark text-end" id="csbReviewMemo">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between px-3 py-2">
+                                <span class="text-muted fw-semibold">Delivery Speed</span>
+                                <span class="text-success fw-bold text-end" id="csbReviewDelivery">Standard Clearing</span>
+                            </div>
                         </div>
                     </div>
+
+                    <p class="small text-muted mb-3 d-none" id="csbReviewZelleNotice" style="font-size: 11.5px; line-height: 1.45;">
+                        Money is usually sent in minutes. Once you send it, you usually <strong>cannot cancel it</strong>. Only send to people you trust.
+                    </p>
 
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-secondary w-50 py-2 fw-semibold rounded-pill" onclick="csbReturnToMoveMoney()">
-                            <i class="fa-solid fa-arrow-left me-1"></i> Edit Details
+                            Cancel
                         </button>
                         <button type="button" class="btn text-white w-50 py-2 fw-bold rounded-pill shadow-sm" id="csbReviewConfirmBtn" style="background: #c8232c;">
-                            Authorize &amp; Send <i class="fa-solid fa-arrow-right ms-1"></i>
+                            Authorize &amp; Send
                         </button>
                     </div>
                 </div>
@@ -2917,82 +2928,100 @@ body {
         </div>
     </div>
 
-    {{-- ── 7. TRANSFER SUCCESS CONFIRMATION MODAL (BANK-GRADE OFFICIAL VOUCHER) ── --}}
+    {{-- ── 7. TRANSFER CONFIRMATION / RECEIPT MODAL (REPLICATING FFCU AUTHENTIC RECEIPT DESIGN) ── --}}
     <div class="modal fade" id="csbTransferSuccessModal" tabindex="-1" aria-hidden="true" style="z-index: 2060;">
-        <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
-            <div class="modal-content border-0 shadow-lg text-center p-4" style="border-radius: 18px; border-top: 5px solid #c8232c !important;">
-                <!-- Official Bank Header & Trust Badges -->
-                <div class="d-flex align-items-center justify-content-between pb-3 mb-2 border-bottom">
-                    <div class="text-start">
-                        <div class="fw-bold" style="color: #162846; font-size: 15px; letter-spacing: 0.3px;">{{ strtoupper(optional($currentInstitution ?? null)->name ?? 'CLEVELAND STATE BANK') }}</div>
-                        <div class="text-muted" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Official Settlement Voucher</div>
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
+            <div class="modal-content border-0 shadow-lg overflow-hidden" style="border-radius: 14px; background: #ffffff;">
+                <!-- Co-Branded / Institutional Header -->
+                <div id="csbSuccessHeaderBar" style="background: linear-gradient(135deg, #c8232c 0%, #8f141c 100%); padding: 20px 22px; display: flex; align-items: center; justify-content: space-between;">
+                    <div class="d-flex align-items-center gap-3">
+                        <img src="{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}" alt="{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}" style="height: 26px; max-width: 155px; object-fit: contain;" onerror="this.style.display='none';">
+                        <div style="width: 1px; height: 20px; background: rgba(255,255,255,0.3);"></div>
+                        <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" id="csbSuccessZelleLogo" alt="Zelle" class="d-none" style="height: 21px; width: auto; object-fit: contain;">
+                        <span id="csbSuccessRegulatorText" class="text-white fw-bold text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Member {{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }}</span>
                     </div>
-                    <div class="d-flex align-items-center gap-1">
-                        <span class="badge bg-light text-dark border px-2 py-1 font-monospace" style="font-size: 10px;" title="ABA Routing Number"><i class="fa-solid fa-building-columns text-danger me-1"></i>ABA #{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
-                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fw-bold" style="font-size: 10px;"><i class="fa-solid fa-building-columns me-1"></i>{{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }}</span>
-                    </div>
+                    <button type="button" class="btn btn-link text-white text-decoration-none fw-bold small p-0" style="opacity: 0.88;" data-bs-dismiss="modal">Close</button>
                 </div>
 
-                <div class="mx-auto my-3 d-flex align-items-center justify-content-center rounded-circle" style="width: 68px; height: 68px; background: rgba(5, 150, 105, 0.12); color: #059669; font-size: 30px; box-shadow: 0 0 0 6px rgba(5, 150, 105, 0.05);" id="csbTransferConfirmIconWrap">
-                    <i class="fa-solid fa-circle-check" id="csbTransferConfirmIcon"></i>
-                </div>
-                <h4 class="fw-bold mb-1" id="csbTransferConfirmTitle" style="color: #162846; font-size: 20px;">Transfer Successful</h4>
-                <p class="text-secondary small mb-3" id="csbTransferConfirmMsg" style="font-size: 13px;">Your transfer has been processed and submitted successfully.</p>
-                
-                <div class="display-6 fw-bold mb-3" id="csbTransferConfirmAmount" style="color: #162846; font-size: 2.1rem; letter-spacing: -0.5px;">$0.00</div>
-
-                <div class="p-3 rounded-3 bg-light text-start mb-3 border" style="font-size: 12.5px;">
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <span class="text-muted fw-semibold">Confirmation Ref</span>
+                <div class="p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <div>
+                            <span class="badge bg-warning text-dark px-2 py-1 rounded-pill extra-small fw-bold font-monospace mb-1 d-none" id="csbSuccessHeaderBadge">PENDING</span>
+                            <h4 class="fw-bold text-dark m-0" id="csbTransferConfirmTitle">Details</h4>
+                        </div>
                         <div class="d-flex align-items-center gap-2">
-                            <span class="fw-bold font-monospace px-2 py-0.5 rounded bg-white border text-dark" id="csbTransferConfirmTrx" style="font-size: 12px; letter-spacing: 0.5px;">TRX...</span>
-                            <button type="button" class="btn btn-sm btn-outline-secondary p-1 lh-1" onclick="navigator.clipboard.writeText($('#csbTransferConfirmTrx').text().trim()); if(typeof Swal !== 'undefined'){ Swal.fire({ icon: 'success', title: 'Copied!', text: 'Transaction reference copied to clipboard.', timer: 1500, showConfirmButton: false, toast: true, position: 'top-end' }); }" title="Copy Reference"><i class="fa-regular fa-copy"></i></button>
+                            <a href="#" id="csbSuccessDownloadPdfLink" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 d-none" target="_blank">
+                                <i class="fas fa-file-pdf me-1"></i> Download PDF
+                            </a>
+                            <button type="button" onclick="window.csbPrintModalReceipt();" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0">
+                                <i class="fas fa-print me-1"></i> Print or Save
+                            </button>
                         </div>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <span class="text-muted fw-semibold">Transfer Type</span>
-                        <span class="fw-bold text-dark" id="csbTransferConfirmType">External ACH</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <span class="text-muted fw-semibold">Funding Account</span>
-                        <span class="fw-semibold text-dark" id="csbTransferConfirmFrom">Checking (*4864)</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <span class="text-muted fw-semibold">Recipient / To</span>
-                        <span class="fw-semibold text-dark text-end" id="csbTransferConfirmTo">—</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom d-none" id="csbConfirmBankRow">
-                        <span class="text-muted fw-semibold">Receiving Institution</span>
-                        <span class="fw-semibold text-dark text-end" id="csbTransferConfirmBank">—</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <span class="text-muted fw-semibold">Originating ABA</span>
-                        <span class="font-monospace text-muted fw-semibold">{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <span class="text-muted fw-semibold">Date &amp; Time</span>
-                        <span class="text-muted" id="csbTransferConfirmDate">Nov 18, 2026</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <span class="text-muted fw-semibold">Transfer Fee</span>
-                        <span class="text-success fw-bold" id="csbTransferConfirmFee">$0.00 (Free)</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center pt-2">
-                        <span class="text-muted fw-semibold">Status</span>
-                        <span class="badge bg-success-subtle text-success fw-bold px-3 py-1 rounded-pill" id="csbTransferConfirmStatus">Completed</span>
-                    </div>
-                    <div class="mt-2 pt-2 border-top text-center text-muted" style="font-size: 11px;">
-                        <i class="fa-solid fa-lock text-success me-1"></i> Bank-Grade 256-Bit Encrypted Transfer • {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}
-                    </div>
-                </div>
 
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-secondary w-50 py-2 fw-semibold rounded-pill" onclick="window.print();">
-                        <i class="fa-solid fa-print me-1"></i> Print Receipt
-                    </button>
-                    <button type="button" class="btn text-white w-50 py-2 fw-bold rounded-pill shadow-sm" style="background: #162846;" data-bs-dismiss="modal">
-                        <i class="fa-solid fa-arrow-left me-1"></i> Return to Dashboard
-                    </button>
+                    <!-- Security / Clearing Callout Box -->
+                    <div class="p-3 rounded-3 mb-4 text-start" id="csbSuccessAdvisoryBox" style="background-color: #f8fafc; border-left: 4px solid #0d6efd;">
+                        <p class="text-dark mb-0" id="csbTransferConfirmMsg" style="line-height: 1.55; font-size: 13.5px;">
+                            Your payment has been submitted and is currently pending standard processing.
+                        </p>
+                    </div>
+
+                    <!-- Key-Value Transaction Table -->
+                    <div class="text-start" style="font-size: 13.5px;">
+                        <div class="d-flex justify-content-between align-items-start py-2.5 border-bottom">
+                            <span class="text-muted">Status</span>
+                            <div class="text-end">
+                                <span class="fw-bold text-dark d-block" style="font-size: 15px;" id="csbTransferConfirmStatus">Pending</span>
+                                <span class="text-muted extra-small" id="csbTransferConfirmType">Fund Transfer</span>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
+                            <span class="text-muted">Recipient</span>
+                            <span class="fw-bold text-dark text-end" id="csbTransferConfirmTo">—</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-start py-2.5 border-bottom">
+                            <span class="text-muted">From</span>
+                            <div class="text-end">
+                                <span class="fw-bold text-dark d-block" id="csbTransferConfirmFrom">Checking</span>
+                                <span class="text-muted extra-small">{{ strtoupper($user->full_name) }}</span>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom d-none" id="csbConfirmBankRow">
+                            <span class="text-muted">Receiving Institution</span>
+                            <span class="fw-bold text-dark text-end" id="csbTransferConfirmBank">—</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
+                            <span class="text-muted">Amount</span>
+                            <span class="fw-bold text-dark text-end" style="font-size: 16px;" id="csbTransferConfirmAmount">$0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
+                            <span class="text-muted">Fee</span>
+                            <span class="fw-semibold text-dark text-end" id="csbTransferConfirmFee">$0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
+                            <span class="text-muted">Date</span>
+                            <span class="fw-semibold text-dark text-end" id="csbTransferConfirmDate">—</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-2.5">
+                            <span class="text-muted">Confirmation #</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold font-monospace text-dark" id="csbTransferConfirmTrx">TRX...</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary p-1 lh-1 border-0" onclick="navigator.clipboard.writeText($('#csbTransferConfirmTrx').text().trim()); if(typeof Swal !== 'undefined'){ Swal.fire({ icon: 'success', title: 'Copied', text: 'Confirmation # copied.', timer: 1400, showConfirmButton: false, toast: true, position: 'top-end' }); }" title="Copy Confirmation #"><i class="fa-regular fa-copy"></i></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 text-center">
+                        <button type="button" class="btn px-5 py-2.5 fw-bold rounded-pill shadow-sm text-white" id="csbSuccessActionBtn" style="background-color: #c8232c;" data-bs-dismiss="modal">
+                            Done
+                        </button>
+                    </div>
+
+                    <div class="mt-3 pt-2 text-center">
+                        <p class="extra-small text-muted mb-0" id="csbSuccessFooterNote" style="font-size: 11px;">
+                            {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} &bull; {{ optional($currentInstitution ?? null)->regulator_badge ?? 'Member FDIC • Equal Housing Lender' }} &bull; Routing #{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -4123,16 +4152,37 @@ body {
     let pendingTransferExecution = null;
 
     function csbOpenTransferReview(details, onConfirm) {
-        $('#csbReviewTypeBadge').text(details.badge || 'TRANSFER');
-        if (details.badgeBg) {
-            $('#csbReviewTypeBadge').css({ background: details.badgeBg, color: details.badgeColor || '#ffffff' });
+        var typeUpper = String(details.badge || 'TRANSFER').toUpperCase();
+        var isZelle = typeUpper.includes('ZELLE');
+
+        if (isZelle) {
+            $('#csbReviewHeaderBar').css('background', 'linear-gradient(135deg, #6d1ed4 0%, #4B1045 100%)');
+            $('#csbReviewZelleLogo').removeClass('d-none');
+            $('#csbReviewRegulatorText').addClass('d-none');
+            $('#csbReviewHeadingTitle').text('Review Payment');
+            $('#csbReviewSubtitle').text('Confirm your Zelle® recipient and amount.');
+            $('#csbReviewTypeBadge').css({ background: 'rgba(116, 27, 107, 0.12)', color: '#741B6B' }).text('ZELLE® PAYMENT');
+            $('#csbReviewAmount').css('color', '#741B6B');
+            $('#csbReviewConfirmBtn').css('background', '#741B6B').text('Send Money Now');
+            $('#csbReviewZelleNotice').removeClass('d-none');
+            $('#csbReviewFeeText').text('Transfer Fee: $0.00');
         } else {
-            $('#csbReviewTypeBadge').css({ background: 'rgba(200, 35, 44, 0.1)', color: '#c8232c' });
+            $('#csbReviewHeaderBar').css('background', 'linear-gradient(135deg, #c8232c 0%, #8f141c 100%)');
+            $('#csbReviewZelleLogo').addClass('d-none');
+            $('#csbReviewRegulatorText').removeClass('d-none');
+            $('#csbReviewHeadingTitle').text('Review Transfer Details');
+            $('#csbReviewSubtitle').text('Please verify all recipient and account details before authorizing.');
+            $('#csbReviewTypeBadge').css({ background: 'rgba(200, 35, 44, 0.1)', color: '#c8232c' }).text(details.badge || 'TRANSFER');
+            $('#csbReviewAmount').css('color', '#0f172a');
+            $('#csbReviewConfirmBtn').css('background', '#c8232c').text('Authorize & Send');
+            $('#csbReviewZelleNotice').addClass('d-none');
+            $('#csbReviewFeeText').text((details.feeText || 'Transfer Fee: $0.00').replace(/\s*\(Free\)/gi, ''));
         }
+
         $('#csbReviewAmount').text(details.amount);
         $('#csbReviewFromAcc').text(details.from);
         $('#csbReviewToAcc').text(details.to);
-        
+
         if (details.bank) {
             $('#csbReviewBank').text(details.bank);
             $('#csbReviewBankRow').removeClass('d-none');
@@ -4147,7 +4197,7 @@ body {
             $('#csbReviewRoutingRow').addClass('d-none');
         }
 
-        $('#csbReviewFrequency').text(details.frequency || 'One-time Transfer');
+        $('#csbReviewFrequency').text(details.frequency || 'One-time');
 
         if (details.memo) {
             $('#csbReviewMemo').text(details.memo);
@@ -4156,8 +4206,7 @@ body {
             $('#csbReviewMemoRow').addClass('d-none');
         }
 
-        $('#csbReviewDelivery').text(details.delivery || 'Immediate (Within minutes)');
-        $('#csbReviewFeeText').text(details.feeText || 'No Transfer Fee • Standard Settlement');
+        $('#csbReviewDelivery').text(details.delivery || 'Standard Clearing');
 
         pendingTransferExecution = {
             details: details,
@@ -4361,6 +4410,48 @@ body {
         // Note: Authoritative sync is triggered by form callers when needed, avoiding loop cascades
     }
 
+    window.csbPrintModalReceipt = function() {
+        var trx = $('#csbTransferConfirmTrx').text().trim();
+        var status = $('#csbTransferConfirmStatus').text().trim();
+        var subType = $('#csbTransferConfirmType').text().trim();
+        var to = $('#csbTransferConfirmTo').text().trim();
+        var from = $('#csbTransferConfirmFrom').text().trim();
+        var bank = !$('#csbConfirmBankRow').hasClass('d-none') ? $('#csbTransferConfirmBank').text().trim() : '';
+        var amount = $('#csbTransferConfirmAmount').text().trim();
+        var fee = $('#csbTransferConfirmFee').text().trim();
+        var dt = $('#csbTransferConfirmDate').text().trim();
+        var footerNote = $('#csbSuccessFooterNote').text().trim();
+        var isZelle = subType.toLowerCase().includes('zelle');
+        var barColor = isZelle ? '#6d1ed4' : '#c8232c';
+
+        var html = '<!DOCTYPE html><html><head><title>Receipt ' + trx + '</title>' +
+            '<style>body{font-family:Arial,sans-serif;padding:28px;color:#0f172a;max-width:640px;margin:0 auto} .top{border-top:5px solid ' + barColor + ';padding-top:16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center} h2{margin:0;font-size:20px} table{width:100%;border-collapse:collapse;margin-top:16px} td{padding:10px 6px;border-bottom:1px solid #e2e8f0;font-size:13px} .lbl{color:#64748b;width:40%} .val{text-align:right;font-weight:700} .ft{margin-top:26px;font-size:11px;color:#64748b;text-align:center;border-top:1px solid #e2e8f0;padding-top:12px}</style>' +
+            '</head><body>' +
+            '<div class="top"><div><div style="font-size:12px;color:' + barColor + ';font-weight:700;text-transform:uppercase;">' + (isZelle ? 'Zelle® Payment Details' : 'Transfer Confirmation Receipt') + '</div><h2>' + @json(optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') + '</h2></div><div style="text-align:right;font-family:monospace;font-size:12px;">' + trx + '</div></div>' +
+            '<table>' +
+            '<tr><td class="lbl">Status</td><td class="val">' + status + ' (' + subType + ')</td></tr>' +
+            '<tr><td class="lbl">Recipient</td><td class="val">' + to + '</td></tr>' +
+            '<tr><td class="lbl">From</td><td class="val">' + from + '</td></tr>' +
+            (bank ? '<tr><td class="lbl">Receiving Institution</td><td class="val">' + bank + '</td></tr>' : '') +
+            '<tr><td class="lbl">Amount</td><td class="val" style="font-size:16px;">' + amount + '</td></tr>' +
+            '<tr><td class="lbl">Fee</td><td class="val">' + fee + '</td></tr>' +
+            '<tr><td class="lbl">Date</td><td class="val">' + dt + '</td></tr>' +
+            '<tr><td class="lbl">Confirmation #</td><td class="val" style="font-family:monospace;">' + trx + '</td></tr>' +
+            '</table>' +
+            '<div class="ft">' + footerNote + '</div>' +
+            '<script>window.onload=function(){window.print();}<\/script></body></html>';
+
+        var w = window.open('', '_blank');
+        if (w) {
+            w.document.write(html);
+            w.document.close();
+        } else if (typeof window.smartPrint === 'function') {
+            window.smartPrint();
+        } else {
+            window.print();
+        }
+    };
+
     function csbShowTransferConfirmation(res, details) {
         if (typeof window.hideLoader === 'function') window.hideLoader();
         var amt = details && details.amount ? details.amount : (res && res.amount ? '$' + parseFloat(res.amount).toFixed(2) : '$0.00');
@@ -4371,34 +4462,58 @@ body {
         var bank = details && details.bank ? details.bank : '';
 
         var typeUpper = type.toUpperCase();
-        var isPending = typeUpper.includes('EXTERNAL') || typeUpper.includes('MEMBER') || typeUpper.includes('WIRE') || typeUpper.includes('ZELLE');
+        var isZelle = typeUpper.includes('ZELLE');
+        var isPending = typeUpper.includes('EXTERNAL') || typeUpper.includes('MEMBER') || typeUpper.includes('WIRE') || isZelle;
 
-        if (isPending) {
-            $('#csbTransferConfirmTitle').text('Transfer Submitted');
-            $('#csbTransferConfirmMsg').text('Your fund transfer request has been submitted and is currently pending.');
-            $('#csbTransferConfirmIconWrap').css({ background: 'rgba(234, 179, 8, 0.15)', color: '#ca8a04', 'box-shadow': '0 0 0 6px rgba(234, 179, 8, 0.05)' });
-            $('#csbTransferConfirmIcon').attr('class', 'fa-solid fa-clock');
-            $('#csbTransferConfirmStatus').attr('class', 'badge bg-warning text-dark fw-bold px-3 py-1 rounded-pill').text('Pending');
+        if (isZelle) {
+            $('#csbSuccessHeaderBar').css('background', 'linear-gradient(135deg, #6d1ed4 0%, #4B1045 100%)');
+            $('#csbSuccessZelleLogo').removeClass('d-none');
+            $('#csbSuccessRegulatorText').addClass('d-none');
+            $('#csbSuccessHeaderBadge').addClass('d-none');
+            $('#csbTransferConfirmTitle').text('Details');
+            $('#csbSuccessAdvisoryBox').css('border-left-color', '#0d6efd');
+            $('#csbTransferConfirmMsg').text("Your payment has been submitted and, for your protection, is undergoing a security review which could take up to 24 hours. No action is needed on your part. We'll text or call if we need more information.");
+            $('#csbTransferConfirmType').text('Zelle® payment');
+            $('#csbSuccessActionBtn').css('background-color', '#741B6B').text('Send More Money with Zelle');
+            $('#csbSuccessFooterNote').text('Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC.');
         } else {
-            $('#csbTransferConfirmTitle').text('Transfer Successful');
-            $('#csbTransferConfirmMsg').text('Your intra-account transfer has been completed successfully.');
-            $('#csbTransferConfirmIconWrap').css({ background: 'rgba(5, 150, 105, 0.12)', color: '#059669', 'box-shadow': '0 0 0 6px rgba(5, 150, 105, 0.05)' });
-            $('#csbTransferConfirmIcon').attr('class', 'fa-solid fa-circle-check');
-            $('#csbTransferConfirmStatus').attr('class', 'badge bg-success-subtle text-success fw-bold px-3 py-1 rounded-pill').text('Completed');
+            $('#csbSuccessHeaderBar').css('background', 'linear-gradient(135deg, #c8232c 0%, #8f141c 100%)');
+            $('#csbSuccessZelleLogo').addClass('d-none');
+            $('#csbSuccessRegulatorText').removeClass('d-none');
+            $('#csbSuccessHeaderBadge').removeClass('d-none')
+                .attr('class', isPending ? 'badge bg-warning text-dark px-2 py-1 rounded-pill extra-small fw-bold font-monospace mb-1' : 'badge bg-success text-white px-2 py-1 rounded-pill extra-small fw-bold font-monospace mb-1')
+                .text(isPending ? 'PENDING' : 'COMPLETED');
+            $('#csbTransferConfirmTitle').text(typeUpper.includes('WIRE') ? 'Wire Transfer Confirmation Receipt' : 'Transfer Confirmation Receipt');
+            $('#csbSuccessAdvisoryBox').css('border-left-color', '#c8232c');
+            $('#csbTransferConfirmMsg').text(isPending
+                ? 'Your transfer request has been received and assigned a confirmation reference pending clearing and institution verification.'
+                : 'Your intra-account transfer has been completed and posted immediately.');
+            $('#csbTransferConfirmType').text(type);
+            $('#csbSuccessActionBtn').css('background-color', '#c8232c').text('Done');
+            $('#csbSuccessFooterNote').text(@json((optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') . ' • ' . (optional($currentInstitution ?? null)->regulator_badge ?? 'Member FDIC • Equal Housing Lender') . ' • Routing #' . (optional($currentInstitution ?? null)->routing_number ?? '084301768')));
         }
 
+        $('#csbTransferConfirmStatus').text(isPending ? 'Pending' : 'Completed');
         $('#csbTransferConfirmAmount').text(amt);
+        $('#csbTransferConfirmFee').text('$0.00');
         $('#csbTransferConfirmTrx').text(trx);
-        $('#csbTransferConfirmType').text(type);
         $('#csbTransferConfirmFrom').text(from);
         $('#csbTransferConfirmTo').text(to);
+
+        var pdfLink = $('#csbSuccessDownloadPdfLink');
+        if (trx && !trx.startsWith('TRX-')) {
+            pdfLink.attr('href', '{{ url("/user/transactions/receipt") }}/' + encodeURIComponent(trx)).removeClass('d-none');
+        } else {
+            pdfLink.addClass('d-none');
+        }
+
         if (bank) {
             $('#csbConfirmBankRow').removeClass('d-none');
             $('#csbTransferConfirmBank').text(bank);
         } else {
             $('#csbConfirmBankRow').addClass('d-none');
         }
-        $('#csbTransferConfirmDate').text(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+        $('#csbTransferConfirmDate').text(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
 
         var successModalEl = document.getElementById('csbTransferSuccessModal');
         if (successModalEl) {

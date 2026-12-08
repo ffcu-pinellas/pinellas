@@ -615,18 +615,8 @@ body {
                     For added security we have enabled Multi-Factor Authentication (MFA) for our users.
                 </p>
 
-                <!-- Section: SELECT A DEVICE -->
-                <div class="csb-section-label">SELECT A DEVICE</div>
-                <div class="csb-device-box">
-                    <div class="csb-device-info">
-                        <span class="csb-device-tag">DEVICE</span>
-                        <span class="csb-device-name">{{ $user->first_name ?: ($user->username ?: 'Registered Device') }}</span>
-                    </div>
-                    <div class="csb-device-arrow">&rarr;</div>
-                </div>
-
                 <!-- Remember Device -->
-                <div class="csb-remember-row">
+                <div class="csb-remember-row" style="margin-top: 8px; margin-bottom: 16px;">
                     <label class="csb-remember-label">
                         <input type="checkbox" id="trustDevice" name="trust_device" checked>
                         <span>Remember Device</span>
@@ -636,7 +626,7 @@ body {
                 <!-- Section: CONFIRM VIA -->
                 <div class="csb-section-label">CONFIRM VIA</div>
                 <p class="csb-confirm-desc">
-                    We need to confirm that you have access to the selected device by entering your security PIN, receiving a one-time passcode via email, or using biometrics.
+                    Please verify your identity by entering your security PIN, receiving a one-time passcode via email, or using biometrics.
                 </p>
 
                 <!-- 3 Action Cards (Exact Screenshot Aesthetic) -->

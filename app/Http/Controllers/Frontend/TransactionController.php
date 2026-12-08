@@ -382,10 +382,30 @@ class TransactionController extends Controller
         $contactCityStateZip = $isCustom
             ? ($institution->mailing_city_state_zip ?: 'Cleveland, MS 38732')
             : 'Cleveland, OH 44166';
+        $supportPhone = $isCustom
+            ? ($institution->support_phone ?: '662-843-9461')
+            : (setting('site_phone', 'global') ?: '216 230 1837');
+        $routingNumber = $isCustom
+            ? ($institution->routing_number ?: '084301768')
+            : (setting('routing_number', 'global') ?: '263177741');
+
+        $zelleLogoBase64 = null;
+        $zelleLogoFile = public_path('assets/external/images/zelle small logo.png');
+        if (!file_exists($zelleLogoFile)) {
+            $zelleLogoFile = public_path('assets/external/images/zelle.png');
+        }
+        if (file_exists($zelleLogoFile)) {
+            try {
+                $zRaw = file_get_contents($zelleLogoFile);
+                if ($zRaw) {
+                    $zelleLogoBase64 = 'data:image/png;base64,' . base64_encode($zRaw);
+                }
+            } catch (\Throwable $ze) {}
+        }
 
         $pdf = Pdf::loadView('frontend::user.transaction.receipt_pdf', compact(
-            'transaction', 'user', 'logoBase64', 'siteTitle', 'primaryColor', 
-            'regulatorBadge', 'contactAddress', 'contactCityStateZip'
+            'transaction', 'user', 'logoBase64', 'zelleLogoBase64', 'siteTitle', 'primaryColor',
+            'regulatorBadge', 'contactAddress', 'contactCityStateZip', 'supportPhone', 'routingNumber', 'institution'
         ));
         
         $filename = 'Receipt_' . $transaction->tnx . '.pdf';
