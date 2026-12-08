@@ -20,7 +20,7 @@
         </a>
     </div>
     <div class="nav-wrap">
-        <div class="nav-left d-flex align-items-center gap-3">
+        <div class="nav-left d-flex align-items-center gap-2 gap-md-3">
             <button class="sidebar-toggle"><i data-lucide="align-justify"></i></button>
 
             @php
@@ -75,7 +75,7 @@
         </div>
         <div class="nav-right">
             @if(setting('language_switcher'))
-            <div class="single-nav-right admin-language-switch">
+            <div class="single-nav-right admin-language-switch d-none d-md-block">
                 <select name="language" class="form-select"
                         onchange="window.location.href=this.options[this.selectedIndex].value;">
                     @foreach(\App\Models\Language::where('status',true)->get() as $lang)
@@ -113,7 +113,7 @@
             </div>
 
 
-            <div class="single-nav-right">
+            <div class="single-nav-right d-none d-sm-block">
                 <a href="{{ route('home') }}" target="_blank" class="item" data-bs-toggle="tooltip" title=""
                    data-bs-placement="left" data-bs-original-title="Visit Landing Page">
                     <i data-lucide="globe"></i>

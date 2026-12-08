@@ -2242,7 +2242,7 @@ body {
 
                         {{-- 3. External ACH (Protected by 2FA) --}}
                         <div class="tab-pane fade" id="tab-external">
-                            <form id="csbFormExternal" class="csb-transfer-form" action="{{ route('user.fund_transfer.transfer') }}" method="POST">
+                            <form id="csbFormExternal" class="csb-transfer-form" action="{{ route('user.fund_transfer.transfer') }}" method="POST" autocomplete="off">
                                 @csrf
                                 <input type="hidden" name="transfer_type" value="external">
                                 <input type="hidden" name="charge_type" value="percentage">
@@ -2281,7 +2281,7 @@ body {
                                         {{-- Manual Bank Name Fallback --}}
                                         <div id="csbManualBankWrap" class="d-none mt-2">
                                             <label class="form-label extra-small fw-bold text-muted text-uppercase">Receiving Bank Name (As on statement)</label>
-                                            <input type="text" name="manual_data[bank_name_manual]" id="csbManualBankInput" class="form-control form-control-sm shadow-none" placeholder="e.g. Wells Fargo, Chase Bank">
+                                            <input type="text" name="manual_data[bank_name_manual]" id="csbManualBankInput" autocomplete="new-password" class="form-control form-control-sm shadow-none" placeholder="e.g. Wells Fargo, Chase Bank">
                                         </div>
                                     </div>
                                     <div class="col-md-6">
@@ -2410,73 +2410,152 @@ body {
                             </form>
                         </div>
 
-                        {{-- 5. Zelle® (Protected by 2FA) --}}
+                        {{-- 5. Zelle® (Send / Receive QR / Activity / Scan to Pay) --}}
                         <div class="tab-pane fade" id="tab-zelle">
-                            <form id="csbFormZelle" class="csb-zelle-form" action="{{ route('user.fund_transfer.zelle.submit') }}" method="POST">
-                                @csrf
-                                <div class="p-3 mb-3 text-center rounded-3" style="background: linear-gradient(135deg, #1b325f 0%, #7414ca 100%); color:#fff;">
+                            <div class="rounded-3 overflow-hidden border">
+                                <div class="p-3 text-center" style="background: linear-gradient(135deg, #6d1ed4 0%, #4B1045 100%); color:#fff;">
                                     <div class="d-flex align-items-center justify-content-center gap-3 mb-1">
-                                        <img src="{{ (app()->bound('institution') && app('institution')->logo) ? app('institution')->logo : asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}" 
-                                             alt="Cleveland State Bank" 
-                                             style="height:26px; filter:brightness(0) invert(1);"
-                                             onerror="this.onerror=null; this.src='{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}';">
+                                        <img src="{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}"
+                                             alt="{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}"
+                                             style="height:26px; max-width:155px; object-fit:contain;"
+                                             onerror="this.style.display='none';">
                                         <div style="width:1px; height:22px; background:rgba(255,255,255,0.4);"></div>
-                                        <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" 
-                                             alt="Zelle®" 
-                                             style="height:26px; width:auto; object-fit:contain;">
+                                        <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}"
+                                             alt="Zelle®"
+                                             style="height:24px; width:auto; object-fit:contain;">
                                     </div>
-                                    <div class="extra-small opacity-75">Fast, safe and easy way to send money within minutes.</div>
+                                    <div class="extra-small opacity-75">Fast, safe and easy way to send money.</div>
                                 </div>
 
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-muted text-uppercase">From Account</label>
-                                        <select name="wallet_type" class="form-select shadow-none" required>
-                                            <option value="default">{{ $user->getAccountDisplayName('checking') }} (*{{ substr($user->account_number ?? '1397', -4) }}) — ${{ number_format((float)($user->balance ?? 0), 2) }}</option>
-                                            <option value="primary_savings">{{ $user->getAccountDisplayName('savings') }} (*{{ substr($user->savings_account_number ?? $user->account_number ?? '1397', -4) }}) — ${{ number_format((float)($user->savings_balance ?? 0), 2) }}</option>
-                                        </select>
+                                <div class="p-3">
+                                    {{-- Send / Receive / Activity Sub-Tabs --}}
+                                    <div class="d-flex border-bottom mb-3 justify-content-center" style="gap: 1.5rem;">
+                                        <button type="button" class="btn btn-link text-decoration-none pb-2 px-1 fw-bold csb-zelle-subtab active" id="csbZelleTabSend" onclick="window.csbSwitchZelleSubTab('send')" style="border-bottom: 3px solid #741B6B; color: #741B6B; border-radius: 0;">Send</button>
+                                        <button type="button" class="btn btn-link text-decoration-none pb-2 px-1 fw-bold csb-zelle-subtab text-muted" id="csbZelleTabReceive" onclick="window.csbSwitchZelleSubTab('receive')" style="border-bottom: 3px solid transparent; border-radius: 0;">Receive</button>
+                                        <button type="button" class="btn btn-link text-decoration-none pb-2 px-1 fw-bold csb-zelle-subtab text-muted" id="csbZelleTabActivity" onclick="window.csbSwitchZelleSubTab('activity')" style="border-bottom: 3px solid transparent; border-radius: 0;">Activity</button>
                                     </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-muted text-uppercase">Amount ($)</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-white border-end-0 fw-bold" style="color:#7414ca;">$</span>
-                                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control border-start-0 fw-bold shadow-none" placeholder="0.00" required>
+
+                                    {{-- Scan to Pay Camera Box --}}
+                                    <div id="csbZelleScannerContainer" class="mb-3 d-none position-relative overflow-hidden rounded-3" style="background: #000;">
+                                        <div id="csbZelleReader" style="width: 100%; height: 260px;"></div>
+                                        <div class="p-2 text-center bg-dark bg-opacity-75">
+                                            <span class="text-white extra-small d-block mb-1">Align Zelle® QR code within frame</span>
+                                            <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3" onclick="window.csbStopZelleScanner()">Stop Scanning</button>
                                         </div>
                                     </div>
-                                    <div class="col-12">
-                                        <label class="form-label small fw-bold text-muted text-uppercase">Recipient U.S. Mobile or Email</label>
-                                        <div class="input-group">
-                                            <input type="text" name="contact" id="csbZelleContact" class="form-control shadow-none" placeholder="(555) 123-4567 or recipient@email.com" required autocomplete="off" oninput="csbFormatZellePhone(this); csbVerifyZelleContact(this.value)">
-                                            <span class="input-group-text bg-light" id="csbZelleSpinner" style="display:none;"><i class="fa-solid fa-spinner fa-spin text-muted"></i></span>
+
+                                    {{-- SUB-SECTION 1: SEND --}}
+                                    <div id="csbZelleSectionSend" class="csb-zelle-subpanel">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <a href="{{ route('user.fund_transfer.zelle') }}" class="extra-small text-muted text-decoration-none">Open full Zelle® screen &rarr;</a>
+                                            <button type="button" class="btn btn-sm rounded-pill px-3 fw-bold" style="border: 1px solid #741B6B; color: #741B6B;" onclick="window.csbStartZelleScanner()">
+                                                <i class="fas fa-qrcode me-1"></i> Scan to Pay
+                                            </button>
                                         </div>
-                                        {{-- Zelle Enrolled Notice Box --}}
-                                        <div id="csbZelleNoticeBox" class="d-none mt-2 p-2 px-3 rounded-2" style="background:#fdf4ff; border-left:4px solid #7414ca;">
-                                            <div class="d-flex align-items-center gap-2">
-                                                <i class="fa-solid fa-circle-check fs-5" style="color:#7414ca;"></i>
-                                                <div>
-                                                    <strong style="color:#581c87;" id="csbZelleNoticeTitle">Enrolled with Zelle®</strong>
-                                                    <div class="extra-small text-muted" id="csbZelleNoticeSub"></div>
+
+                                        <form id="csbFormZelle" class="csb-zelle-form" action="{{ route('user.fund_transfer.zelle.submit') }}" method="POST" autocomplete="off">
+                                            @csrf
+                                            <div class="row g-3">
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-bold text-muted text-uppercase">From Account</label>
+                                                    <select name="wallet_type" class="form-select shadow-none" required>
+                                                        <option value="default">{{ $user->getAccountDisplayName('checking') }} (*{{ substr($user->account_number ?? '1397', -4) }}) — ${{ number_format((float)($user->balance ?? 0), 2) }}</option>
+                                                        <option value="primary_savings">{{ $user->getAccountDisplayName('savings') }} (*{{ substr($user->savings_account_number ?? $user->account_number ?? '1397', -4) }}) — ${{ number_format((float)($user->savings_balance ?? 0), 2) }}</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-bold text-muted text-uppercase">Amount ($)</label>
+                                                    <div class="input-group">
+                                                        <span class="input-group-text bg-white border-end-0 fw-bold" style="color:#741B6B;">$</span>
+                                                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control border-start-0 fw-bold shadow-none" placeholder="0.00" required>
+                                                    </div>
+                                                </div>
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold text-muted text-uppercase">Recipient U.S. Mobile or Email</label>
+                                                    <div class="input-group">
+                                                        <input type="text" name="contact" id="csbZelleContact" class="form-control shadow-none" placeholder="(555) 123-4567 or recipient@email.com" required autocomplete="off" oninput="csbFormatZellePhone(this); csbVerifyZelleContact(this.value)">
+                                                        <span class="input-group-text bg-light" id="csbZelleSpinner" style="display:none;"><i class="fa-solid fa-spinner fa-spin text-muted"></i></span>
+                                                    </div>
+                                                    {{-- Zelle Enrolled Notice Box --}}
+                                                    <div id="csbZelleNoticeBox" class="d-none mt-2 p-2 px-3 rounded-2" style="background:#fdf4ff; border-left:4px solid #7414ca;">
+                                                        <div class="d-flex align-items-center gap-2">
+                                                            <i class="fa-solid fa-circle-check fs-5" style="color:#7414ca;"></i>
+                                                            <div>
+                                                                <strong style="color:#581c87;" id="csbZelleNoticeTitle">Enrolled with Zelle®</strong>
+                                                                <div class="extra-small text-muted" id="csbZelleNoticeSub"></div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    {{-- External Name if Not Enrolled --}}
+                                                    <div id="csbZelleExternalNameWrap" class="d-none mt-2">
+                                                        <label class="form-label extra-small fw-bold text-muted text-uppercase">Recipient First &amp; Last Name</label>
+                                                        <input type="text" name="external_name" class="form-control form-control-sm shadow-none" placeholder="Legal full name of recipient">
+                                                    </div>
+                                                </div>
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold text-muted text-uppercase">What's this for? (Optional)</label>
+                                                    <input type="text" name="purpose" class="form-control shadow-none" placeholder="e.g. Dinner split, utilities">
                                                 </div>
                                             </div>
-                                        </div>
-                                        {{-- External Name if Not Enrolled --}}
-                                        <div id="csbZelleExternalNameWrap" class="d-none mt-2">
-                                            <label class="form-label extra-small fw-bold text-muted text-uppercase">Recipient First &amp; Last Name</label>
-                                            <input type="text" name="external_name" class="form-control form-control-sm shadow-none" placeholder="Legal full name of recipient">
-                                        </div>
+                                            <div id="resZelle" class="csb-tx-result d-none mt-3"></div>
+                                            <div class="mt-4">
+                                                <button type="submit" class="btn w-100 fw-bold text-white py-2.5 rounded-pill" style="background:#741B6B;">
+                                                    Review &amp; Send <i class="fas fa-paper-plane ms-1"></i>
+                                                </button>
+                                            </div>
+                                        </form>
                                     </div>
-                                    <div class="col-12">
-                                        <label class="form-label small fw-bold text-muted text-uppercase">What's this for? (Optional)</label>
-                                        <input type="text" name="purpose" class="form-control shadow-none" placeholder="e.g. Dinner split, utilities">
+
+                                    {{-- SUB-SECTION 2: RECEIVE (MY ZELLE QR) --}}
+                                    <div id="csbZelleSectionReceive" class="csb-zelle-subpanel d-none text-center py-2">
+                                        <h6 class="fw-bold text-dark mb-1">{{ $user->full_name }}</h6>
+                                        <p class="small text-muted mb-3">{{ $user->email }}</p>
+                                        <div id="csbZelleQrCode" class="d-inline-flex justify-content-center p-3 bg-white rounded-3 border shadow-xs mb-3"></div>
+                                        <div class="d-flex justify-content-center gap-4 mb-3">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="window.csbSaveZelleQr()">
+                                                <i class="fas fa-download me-1"></i> Save QR
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="window.csbShareZelleQr()">
+                                                <i class="fas fa-share-alt me-1"></i> Share Info
+                                            </button>
+                                        </div>
+                                        <p class="extra-small text-muted mb-0">Others can scan this code to send you money quickly and securely with Zelle®.</p>
+                                    </div>
+
+                                    {{-- SUB-SECTION 3: ACTIVITY --}}
+                                    <div id="csbZelleSectionActivity" class="csb-zelle-subpanel d-none">
+                                        <div class="d-flex gap-2 mb-3">
+                                            <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 csb-zelle-act-filter" onclick="window.csbFilterZelleActivity('all', this)">All</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 csb-zelle-act-filter" onclick="window.csbFilterZelleActivity('sent', this)">Sent</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 csb-zelle-act-filter" onclick="window.csbFilterZelleActivity('received', this)">Received</button>
+                                        </div>
+                                        @php
+                                            $csbZelleActivityList = ($recentTransactions ?? collect())->filter(function($t) {
+                                                return str_contains(strtolower((string) $t->description . ' ' . (string) $t->method), 'zelle');
+                                            })->take(10);
+                                        @endphp
+                                        @forelse($csbZelleActivityList as $zt)
+                                            @php
+                                                $zDir = ($zt->type->value ?? '') === 'subtract' || str_contains(strtolower((string)$zt->description), 'payment to') ? 'sent' : 'received';
+                                                $zAmtClass = $zDir === 'sent' ? 'text-danger' : 'text-success';
+                                                $zSign = $zDir === 'sent' ? '-' : '+';
+                                            @endphp
+                                            <div class="d-flex justify-content-between align-items-center py-2 border-bottom csb-zelle-activity-item" data-dir="{{ $zDir }}">
+                                                <div>
+                                                    <div class="fw-bold small text-dark">{{ $zt->description }}</div>
+                                                    <div class="extra-small text-muted">{{ $zt->created_at?->format('M d, Y') }} &bull; {{ ucfirst($zt->status->value ?? 'pending') }}</div>
+                                                </div>
+                                                <div class="fw-bold small {{ $zAmtClass }}">{{ $zSign }}${{ number_format((float) $zt->amount, 2) }}</div>
+                                            </div>
+                                        @empty
+                                            <div class="text-center py-4 text-muted small">
+                                                <i class="fas fa-bolt mb-2 d-block fs-4" style="color:#741B6B;"></i>
+                                                No recent Zelle® activity yet.
+                                            </div>
+                                        @endforelse
                                     </div>
                                 </div>
-                                <div id="resZelle" class="csb-tx-result d-none mt-3"></div>
-                                <div class="mt-4">
-                                    <button type="submit" class="btn w-100 fw-bold text-white py-2" style="background:#7414ca; border-radius:6px;">
-                                        REVIEW &amp; SEND WITH ZELLE® &rarr;
-                                    </button>
-                                </div>
-                            </form>
+                            </div>
                         </div>
 
                     </div>{{-- end tab-content --}}
@@ -2943,84 +3022,146 @@ body {
                     <button type="button" class="btn btn-link text-white text-decoration-none fw-bold small p-0" style="opacity: 0.88;" data-bs-dismiss="modal">Close</button>
                 </div>
 
-                <div class="p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div class="p-4 p-md-5">
+                    {{-- Header Action Row --}}
+                    <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
                         <div>
-                            <span class="badge bg-warning text-dark px-2 py-1 rounded-pill extra-small fw-bold font-monospace mb-1 d-none" id="csbSuccessHeaderBadge">PENDING</span>
-                            <h4 class="fw-bold text-dark m-0" id="csbTransferConfirmTitle">Details</h4>
+                            <span class="badge bg-warning bg-opacity-25 text-dark px-3 py-1 rounded-pill extra-small fw-bold font-monospace mb-2 d-none" id="csbSuccessHeaderBadge">PENDING</span>
+                            <h2 class="fw-bold text-dark m-0" id="csbTransferConfirmTitle">Details</h2>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <a href="#" id="csbSuccessDownloadPdfLink" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 d-none" target="_blank">
-                                <i class="fas fa-file-pdf me-1"></i> Download PDF
-                            </a>
-                            <button type="button" onclick="window.csbPrintModalReceipt();" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0">
-                                <i class="fas fa-print me-1"></i> Print or Save
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Security / Clearing Callout Box -->
-                    <div class="p-3 rounded-3 mb-4 text-start" id="csbSuccessAdvisoryBox" style="background-color: #f8fafc; border-left: 4px solid #0d6efd;">
-                        <p class="text-dark mb-0" id="csbTransferConfirmMsg" style="line-height: 1.55; font-size: 13.5px;">
-                            Your payment has been submitted and is currently pending standard processing.
-                        </p>
-                    </div>
-
-                    <!-- Key-Value Transaction Table -->
-                    <div class="text-start" style="font-size: 13.5px;">
-                        <div class="d-flex justify-content-between align-items-start py-2.5 border-bottom">
-                            <span class="text-muted">Status</span>
-                            <div class="text-end">
-                                <span class="fw-bold text-dark d-block" style="font-size: 15px;" id="csbTransferConfirmStatus">Pending</span>
-                                <span class="text-muted extra-small" id="csbTransferConfirmType">Fund Transfer</span>
-                            </div>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
-                            <span class="text-muted">Recipient</span>
-                            <span class="fw-bold text-dark text-end" id="csbTransferConfirmTo">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-start py-2.5 border-bottom">
-                            <span class="text-muted">From</span>
-                            <div class="text-end">
-                                <span class="fw-bold text-dark d-block" id="csbTransferConfirmFrom">Checking</span>
-                                <span class="text-muted extra-small">{{ strtoupper($user->full_name) }}</span>
-                            </div>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom d-none" id="csbConfirmBankRow">
-                            <span class="text-muted">Receiving Institution</span>
-                            <span class="fw-bold text-dark text-end" id="csbTransferConfirmBank">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
-                            <span class="text-muted">Amount</span>
-                            <span class="fw-bold text-dark text-end" style="font-size: 16px;" id="csbTransferConfirmAmount">$0.00</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
-                            <span class="text-muted">Fee</span>
-                            <span class="fw-semibold text-dark text-end" id="csbTransferConfirmFee">$0.00</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center py-2.5 border-bottom">
-                            <span class="text-muted">Date</span>
-                            <span class="fw-semibold text-dark text-end" id="csbTransferConfirmDate">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center py-2.5">
-                            <span class="text-muted">Confirmation #</span>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="fw-bold font-monospace text-dark" id="csbTransferConfirmTrx">TRX...</span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary p-1 lh-1 border-0" onclick="navigator.clipboard.writeText($('#csbTransferConfirmTrx').text().trim()); if(typeof Swal !== 'undefined'){ Swal.fire({ icon: 'success', title: 'Copied', text: 'Confirmation # copied.', timer: 1400, showConfirmButton: false, toast: true, position: 'top-end' }); }" title="Copy Confirmation #"><i class="fa-regular fa-copy"></i></button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mt-4 text-center">
-                        <button type="button" class="btn px-5 py-2.5 fw-bold rounded-pill shadow-sm text-white" id="csbSuccessActionBtn" style="background-color: #c8232c;" data-bs-dismiss="modal">
-                            Done
+                        <button type="button" onclick="window.csbPrintModalReceipt();" id="csbSuccessPrintBtn" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0">
+                            <i class="fas fa-file-pdf me-1"></i> Print or Save
                         </button>
                     </div>
 
-                    <div class="mt-3 pt-2 text-center">
-                        <p class="extra-small text-muted mb-0" id="csbSuccessFooterNote" style="font-size: 11px;">
-                            {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} &bull; {{ optional($currentInstitution ?? null)->regulator_badge ?? 'Member FDIC • Equal Housing Lender' }} &bull; Routing #{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}
+                    {{-- Security / Clearing Callout Box --}}
+                    <div class="p-3 p-sm-4 rounded-3 mb-4 text-start" id="csbSuccessAdvisoryBox" style="background-color: #f8f9fa; border-left: 5px solid #0d6efd;">
+                        <strong class="text-dark small d-none mb-1" id="csbSuccessAdvisoryHeading">Transfer Submitted</strong>
+                        <p class="text-dark mb-0" id="csbTransferConfirmMsg" style="line-height: 1.6; font-size: 0.98rem;">
+                            Your payment has been submitted and, for your protection, is undergoing a security review which could take up to 24 hours. No action is needed on your part. We'll text or call if we need more information.
                         </p>
+                    </div>
+
+                    {{-- ZELLE DETAILS LIST (Exact replica of FFCU zelle_success.blade.php) --}}
+                    <div id="csbZelleSuccessBody" class="transaction-details-list d-none text-start">
+                        <div class="py-3 d-flex justify-content-between align-items-start border-bottom">
+                            <span class="text-muted">Status</span>
+                            <div class="text-end">
+                                <span class="fw-bold text-dark d-block" style="font-size: 1.05rem;" id="csbZelleSuccessStatus">Pending</span>
+                                <span class="text-muted small">Zelle® payment</span>
+                            </div>
+                        </div>
+                        <div class="py-3 d-flex justify-content-between align-items-start border-bottom">
+                            <span class="text-muted">Recipient</span>
+                            <span class="fw-bold text-dark text-end" style="font-size: 1.02rem;" id="csbZelleSuccessTo">—</span>
+                        </div>
+                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted">From</span>
+                            <div class="text-end">
+                                <span class="fw-bold text-dark d-block" style="font-size: 1.02rem;" id="csbZelleSuccessFrom">Checking</span>
+                                <span class="text-muted small">{{ strtoupper($user->full_name) }}</span>
+                            </div>
+                        </div>
+                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted">Amount</span>
+                            <span class="fw-bold text-dark text-end" style="font-size: 1.08rem;" id="csbZelleSuccessAmount">$0.00</span>
+                        </div>
+                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted">Date</span>
+                            <span class="fw-bold text-dark text-end" id="csbZelleSuccessDate">—</span>
+                        </div>
+                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom d-none" id="csbZelleSuccessMemoRow">
+                            <span class="text-muted">Memo</span>
+                            <span class="fw-bold text-dark text-end" id="csbZelleSuccessMemo">—</span>
+                        </div>
+                        <div class="py-3 d-flex justify-content-between align-items-center">
+                            <span class="text-muted">Confirmation #</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold text-dark text-end font-monospace" id="csbZelleSuccessTrx">ZEL...</span>
+                                <button type="button" class="btn btn-sm btn-link text-secondary p-0 border-0" onclick="navigator.clipboard.writeText($('#csbZelleSuccessTrx').text().trim());" title="Copy"><i class="far fa-copy"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 pt-2 text-center">
+                            <button type="button" class="btn px-5 py-3 fw-bold rounded-pill shadow-sm text-white" style="background-color: #741B6B;" onclick="window.csbSendMoreZelle()">
+                                Send More Money with Zelle
+                            </button>
+                        </div>
+                        <div class="mt-4 pt-3 text-center">
+                            <p class="small text-muted mb-0">
+                                Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC.
+                            </p>
+                        </div>
+                    </div>
+
+                    {{-- STANDARD TRANSFER RECEIPT BODY (Exact replica of FFCU fund_transfer/success.blade.php) --}}
+                    <div id="csbStandardSuccessBody" class="transaction-details-list d-none text-start">
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">STATUS</span>
+                            <span class="badge bg-warning text-dark px-2 py-1 rounded-pill fw-bold extra-small" id="csbTransferConfirmStatus">Pending</span>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">CONFIRMATION #</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold text-dark font-monospace text-end small" id="csbTransferConfirmTrx">TRX...</span>
+                                <button type="button" class="btn btn-sm btn-link text-primary p-0 text-decoration-none" onclick="navigator.clipboard.writeText($('#csbTransferConfirmTrx').text().trim()); if(typeof Swal !== 'undefined'){ Swal.fire({ icon: 'success', title: 'Copied', text: 'Confirmation # copied.', timer: 1300, showConfirmButton: false, toast: true, position: 'top-end' }); }" title="Copy Reference"><i class="far fa-copy"></i></button>
+                            </div>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">DATE &amp; TIME</span>
+                            <span class="fw-bold text-dark text-end extra-small" id="csbTransferConfirmDate">—</span>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">TRANSFER TYPE</span>
+                            <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1 rounded-pill fw-bold extra-small" id="csbTransferConfirmType">External ACH</span>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">FUNDING SOURCE</span>
+                            <div class="text-end">
+                                <span class="fw-bold text-dark d-block small" id="csbTransferConfirmFrom">Checking</span>
+                                <span class="text-muted extra-small">{{ strtoupper($user->full_name) }}</span>
+                            </div>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-start border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">RECIPIENT / DESTINATION</span>
+                            <div class="text-end">
+                                <span class="fw-bold text-dark d-block small" id="csbTransferConfirmTo">—</span>
+                                <span class="text-muted extra-small d-none" id="csbConfirmBankRow"><span id="csbTransferConfirmBank"></span></span>
+                            </div>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom d-none" id="csbConfirmMemoRow">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">MEMO / NOTE</span>
+                            <span class="text-dark text-end extra-small" id="csbTransferConfirmMemo">—</span>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">TRANSFER AMOUNT</span>
+                            <span class="fw-bold text-dark text-end small" id="csbTransferConfirmAmount">$0.00</span>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted extra-small text-uppercase fw-semibold">TRANSFER FEE</span>
+                            <span class="fw-bold text-primary text-end extra-small" id="csbTransferConfirmFee">$0.00</span>
+                        </div>
+                        <div class="py-2 d-flex justify-content-between align-items-center bg-light px-3 rounded-2 mt-2">
+                            <span class="text-dark fw-bold text-uppercase extra-small">TOTAL AMOUNT</span>
+                            <span class="fw-bolder text-dark text-end fs-6" id="csbTransferConfirmTotal">$0.00</span>
+                        </div>
+
+                        <div class="d-flex flex-column flex-sm-row justify-content-center gap-2 mt-4 pt-3 border-top">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-3 py-2 fw-semibold btn-sm" onclick="window.csbPrintModalReceipt();">
+                                <i class="fas fa-print me-1"></i> Print Receipt
+                            </button>
+                            <button type="button" class="btn btn-outline-danger rounded-pill px-3 py-2 fw-semibold btn-sm" onclick="window.csbOpenAnotherTransfer()">
+                                <i class="fas fa-plus me-1"></i> Make Another Transfer
+                            </button>
+                            <button type="button" class="btn rounded-pill px-3 py-2 fw-semibold btn-sm text-white" style="background-color: #c8232c;" data-bs-dismiss="modal">
+                                <i class="fas fa-th-large me-1"></i> Return to Dashboard
+                            </button>
+                        </div>
+                        <div class="mt-3 pt-2 text-center border-top">
+                            <p class="extra-small text-muted mb-0" id="csbSuccessFooterNote" style="font-size: 0.72rem; line-height: 1.4;">
+                                Member {{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }}. {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} routes member and automated clearing house (ACH) transfers under Regulation E guidelines. Equal Housing Lender.
+                            </p>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -4410,18 +4551,160 @@ body {
         // Note: Authoritative sync is triggered by form callers when needed, avoiding loop cascades
     }
 
+    window.csbSendMoreZelle = function() {
+        var successEl = document.getElementById('csbTransferSuccessModal');
+        if (successEl) {
+            var sm = bootstrap.Modal.getInstance(successEl);
+            if (sm) sm.hide();
+        }
+        var zForm = document.getElementById('csbFormZelle');
+        if (zForm) zForm.reset();
+        $('#csbZelleNoticeBox, #csbZelleExternalNameWrap').addClass('d-none');
+        window.csbSwitchZelleSubTab('send');
+        var zTabBtn = document.querySelector('#transferTab button[data-bs-target="#tab-zelle"]');
+        if (zTabBtn) bootstrap.Tab.getOrCreateInstance(zTabBtn).show();
+        var moveEl = document.getElementById('moveMoneyModal');
+        if (moveEl) bootstrap.Modal.getOrCreateInstance(moveEl).show();
+    };
+
+    window.csbOpenAnotherTransfer = function() {
+        var successEl = document.getElementById('csbTransferSuccessModal');
+        if (successEl) {
+            var sm = bootstrap.Modal.getInstance(successEl);
+            if (sm) sm.hide();
+        }
+        var moveEl = document.getElementById('moveMoneyModal');
+        if (moveEl) bootstrap.Modal.getOrCreateInstance(moveEl).show();
+    };
+
+    window.csbLoadExternalScript = function(src, testFn, cb) {
+        if (testFn()) { cb(); return; }
+        var s = document.createElement('script');
+        s.src = src;
+        s.onload = cb;
+        document.head.appendChild(s);
+    };
+
+    window.csbZelleQrBuilt = false;
+    window.csbSwitchZelleSubTab = function(tab) {
+        $('#csbZelleSectionSend, #csbZelleSectionReceive, #csbZelleSectionActivity').addClass('d-none');
+        $('.csb-zelle-subtab').removeClass('active').addClass('text-muted').css({ 'border-bottom-color': 'transparent', color: '' });
+        if (tab !== 'send') window.csbStopZelleScanner();
+        if (tab === 'send') {
+            $('#csbZelleSectionSend').removeClass('d-none');
+            $('#csbZelleTabSend').addClass('active').removeClass('text-muted').css({ 'border-bottom-color': '#741B6B', color: '#741B6B' });
+        } else if (tab === 'receive') {
+            $('#csbZelleSectionReceive').removeClass('d-none');
+            $('#csbZelleTabReceive').addClass('active').removeClass('text-muted').css({ 'border-bottom-color': '#741B6B', color: '#741B6B' });
+            if (!window.csbZelleQrBuilt) {
+                window.csbLoadExternalScript(
+                    'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+                    function() { return typeof window.QRCode !== 'undefined'; },
+                    function() {
+                        var el = document.getElementById('csbZelleQrCode');
+                        if (el && !window.csbZelleQrBuilt) {
+                            el.innerHTML = '';
+                            new QRCode(el, {
+                                text: JSON.stringify({ zelle_contact: "{{ $user->email }}", name: "{{ $user->full_name }}" }),
+                                width: 170,
+                                height: 170,
+                                colorDark: "#000000",
+                                colorLight: "#ffffff",
+                                correctLevel: QRCode.CorrectLevel.H
+                            });
+                            window.csbZelleQrBuilt = true;
+                        }
+                    }
+                );
+            }
+        } else if (tab === 'activity') {
+            $('#csbZelleSectionActivity').removeClass('d-none');
+            $('#csbZelleTabActivity').addClass('active').removeClass('text-muted').css({ 'border-bottom-color': '#741B6B', color: '#741B6B' });
+        }
+    };
+
+    window.csbFilterZelleActivity = function(dir, btn) {
+        $('.csb-zelle-act-filter').removeClass('btn-dark').addClass('btn-outline-secondary');
+        $(btn).removeClass('btn-outline-secondary').addClass('btn-dark');
+        $('.csb-zelle-activity-item').each(function() {
+            var d = $(this).data('dir');
+            $(this).toggle(dir === 'all' || d === dir);
+        });
+    };
+
+    window.csbSaveZelleQr = function() {
+        var canvas = document.querySelector('#csbZelleQrCode canvas');
+        if (!canvas) return;
+        var a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'Zelle_QR.png';
+        a.click();
+    };
+
+    window.csbShareZelleQr = function() {
+        var txt = "Pay me with Zelle®: {{ $user->full_name }} ({{ $user->email }})";
+        if (navigator.share) {
+            navigator.share({ title: 'My Zelle® Info', text: txt }).catch(function() {});
+        } else if (navigator.clipboard) {
+            navigator.clipboard.writeText(txt);
+            if (typeof Swal !== 'undefined') Swal.fire({ icon: 'success', title: 'Copied', text: 'Zelle contact copied to clipboard.', timer: 1400, showConfirmButton: false });
+        }
+    };
+
+    window.csbZelleScanner = null;
+    window.csbStartZelleScanner = function() {
+        $('#csbZelleScannerContainer').removeClass('d-none');
+        window.csbLoadExternalScript(
+            'https://unpkg.com/html5-qrcode',
+            function() { return typeof window.Html5Qrcode !== 'undefined'; },
+            function() {
+                try {
+                    window.csbZelleScanner = new Html5Qrcode('csbZelleReader');
+                    window.csbZelleScanner.start(
+                        { facingMode: 'environment' },
+                        { fps: 10, qrbox: { width: 200, height: 200 } },
+                        function(decodedText) {
+                            window.csbStopZelleScanner();
+                            var contact = decodedText;
+                            try {
+                                var p = JSON.parse(decodedText);
+                                if (p.zelle_contact) contact = p.zelle_contact;
+                            } catch (e) {}
+                            $('#csbZelleContact').val(contact);
+                            csbVerifyZelleContact(contact);
+                        },
+                        function() {}
+                    ).catch(function() {
+                        window.csbStopZelleScanner();
+                        window.location.href = "{{ route('user.fund_transfer.zelle') }}";
+                    });
+                } catch (err) {
+                    window.csbStopZelleScanner();
+                }
+            }
+        );
+    };
+
+    window.csbStopZelleScanner = function() {
+        $('#csbZelleScannerContainer').addClass('d-none');
+        if (window.csbZelleScanner) {
+            try { window.csbZelleScanner.stop().then(function() { window.csbZelleScanner.clear(); }).catch(function() {}); } catch (e) {}
+            window.csbZelleScanner = null;
+        }
+    };
+
     window.csbPrintModalReceipt = function() {
-        var trx = $('#csbTransferConfirmTrx').text().trim();
-        var status = $('#csbTransferConfirmStatus').text().trim();
-        var subType = $('#csbTransferConfirmType').text().trim();
-        var to = $('#csbTransferConfirmTo').text().trim();
-        var from = $('#csbTransferConfirmFrom').text().trim();
-        var bank = !$('#csbConfirmBankRow').hasClass('d-none') ? $('#csbTransferConfirmBank').text().trim() : '';
-        var amount = $('#csbTransferConfirmAmount').text().trim();
-        var fee = $('#csbTransferConfirmFee').text().trim();
-        var dt = $('#csbTransferConfirmDate').text().trim();
-        var footerNote = $('#csbSuccessFooterNote').text().trim();
-        var isZelle = subType.toLowerCase().includes('zelle');
+        var isZelle = !$('#csbZelleSuccessBody').hasClass('d-none');
+        var trx = (isZelle ? $('#csbZelleSuccessTrx').text() : $('#csbTransferConfirmTrx').text()).trim();
+        var status = (isZelle ? $('#csbZelleSuccessStatus').text() : $('#csbTransferConfirmStatus').text()).trim();
+        var subType = isZelle ? 'Zelle® payment' : $('#csbTransferConfirmType').text().trim();
+        var to = (isZelle ? $('#csbZelleSuccessTo').text() : $('#csbTransferConfirmTo').text()).trim();
+        var from = (isZelle ? $('#csbZelleSuccessFrom').text() : $('#csbTransferConfirmFrom').text()).trim();
+        var bank = (!isZelle && !$('#csbConfirmBankRow').hasClass('d-none')) ? $('#csbTransferConfirmBank').text().trim() : '';
+        var amount = (isZelle ? $('#csbZelleSuccessAmount').text() : $('#csbTransferConfirmAmount').text()).trim();
+        var fee = isZelle ? '$0.00' : $('#csbTransferConfirmFee').text().trim();
+        var total = isZelle ? amount : $('#csbTransferConfirmTotal').text().trim();
+        var dt = (isZelle ? $('#csbZelleSuccessDate').text() : $('#csbTransferConfirmDate').text()).trim();
         var barColor = isZelle ? '#6d1ed4' : '#c8232c';
 
         var html = '<!DOCTYPE html><html><head><title>Receipt ' + trx + '</title>' +
@@ -4433,12 +4716,12 @@ body {
             '<tr><td class="lbl">Recipient</td><td class="val">' + to + '</td></tr>' +
             '<tr><td class="lbl">From</td><td class="val">' + from + '</td></tr>' +
             (bank ? '<tr><td class="lbl">Receiving Institution</td><td class="val">' + bank + '</td></tr>' : '') +
-            '<tr><td class="lbl">Amount</td><td class="val" style="font-size:16px;">' + amount + '</td></tr>' +
-            '<tr><td class="lbl">Fee</td><td class="val">' + fee + '</td></tr>' +
+            '<tr><td class="lbl">Amount</td><td class="val">' + amount + '</td></tr>' +
+            (isZelle ? '' : '<tr><td class="lbl">Fee</td><td class="val">' + fee + '</td></tr><tr><td class="lbl">Total</td><td class="val" style="font-size:15px;">' + total + '</td></tr>') +
             '<tr><td class="lbl">Date</td><td class="val">' + dt + '</td></tr>' +
             '<tr><td class="lbl">Confirmation #</td><td class="val" style="font-family:monospace;">' + trx + '</td></tr>' +
             '</table>' +
-            '<div class="ft">' + footerNote + '</div>' +
+            '<div class="ft">' + (isZelle ? 'Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC.' : @json((optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') . ' • ' . (optional($currentInstitution ?? null)->regulator_badge ?? 'Member FDIC • Equal Housing Lender') . ' • Routing #' . (optional($currentInstitution ?? null)->routing_number ?? '084301768'))) + '</div>' +
             '<script>window.onload=function(){window.print();}<\/script></body></html>';
 
         var w = window.open('', '_blank');
@@ -4460,10 +4743,13 @@ body {
         var from = details && details.from ? details.from : 'Checking';
         var to = details && details.to ? details.to : 'Recipient';
         var bank = details && details.bank ? details.bank : '';
+        var memo = details && details.memo ? details.memo : '';
 
         var typeUpper = type.toUpperCase();
         var isZelle = typeUpper.includes('ZELLE');
         var isPending = typeUpper.includes('EXTERNAL') || typeUpper.includes('MEMBER') || typeUpper.includes('WIRE') || isZelle;
+        var shortDate = new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+        var fullDate = new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) + ' ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
         if (isZelle) {
             $('#csbSuccessHeaderBar').css('background', 'linear-gradient(135deg, #6d1ed4 0%, #4B1045 100%)');
@@ -4471,49 +4757,66 @@ body {
             $('#csbSuccessRegulatorText').addClass('d-none');
             $('#csbSuccessHeaderBadge').addClass('d-none');
             $('#csbTransferConfirmTitle').text('Details');
-            $('#csbSuccessAdvisoryBox').css('border-left-color', '#0d6efd');
+            $('#csbSuccessPrintBtn').attr('class', 'btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0').html('<i class="fas fa-file-pdf me-1"></i> Print or Save');
+            $('#csbSuccessAdvisoryBox').css({ backgroundColor: '#f8f9fa', borderLeft: '5px solid #0d6efd', borderRight: 'none', borderTop: 'none', borderBottom: 'none' });
+            $('#csbSuccessAdvisoryHeading').addClass('d-none');
             $('#csbTransferConfirmMsg').text("Your payment has been submitted and, for your protection, is undergoing a security review which could take up to 24 hours. No action is needed on your part. We'll text or call if we need more information.");
-            $('#csbTransferConfirmType').text('Zelle® payment');
-            $('#csbSuccessActionBtn').css('background-color', '#741B6B').text('Send More Money with Zelle');
-            $('#csbSuccessFooterNote').text('Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC.');
+
+            $('#csbZelleSuccessBody').removeClass('d-none');
+            $('#csbStandardSuccessBody').addClass('d-none');
+            $('#csbZelleSuccessStatus').text('Pending');
+            $('#csbZelleSuccessTo').text(to);
+            $('#csbZelleSuccessFrom').text(from);
+            $('#csbZelleSuccessAmount').text(amt);
+            $('#csbZelleSuccessDate').text(shortDate);
+            if (memo) {
+                $('#csbZelleSuccessMemoRow').removeClass('d-none');
+                $('#csbZelleSuccessMemo').text(memo);
+            } else {
+                $('#csbZelleSuccessMemoRow').addClass('d-none');
+            }
+            $('#csbZelleSuccessTrx').text(trx);
         } else {
             $('#csbSuccessHeaderBar').css('background', 'linear-gradient(135deg, #c8232c 0%, #8f141c 100%)');
             $('#csbSuccessZelleLogo').addClass('d-none');
             $('#csbSuccessRegulatorText').removeClass('d-none');
             $('#csbSuccessHeaderBadge').removeClass('d-none')
-                .attr('class', isPending ? 'badge bg-warning text-dark px-2 py-1 rounded-pill extra-small fw-bold font-monospace mb-1' : 'badge bg-success text-white px-2 py-1 rounded-pill extra-small fw-bold font-monospace mb-1')
-                .text(isPending ? 'PENDING' : 'COMPLETED');
+                .attr('class', isPending ? 'badge bg-warning bg-opacity-25 text-dark px-3 py-1 rounded-pill extra-small fw-bold font-monospace mb-2' : 'badge bg-success text-white px-3 py-1 rounded-pill extra-small fw-bold font-monospace mb-2')
+                .html(isPending ? '<i class="fas fa-clock text-warning me-1"></i> PENDING' : '<i class="fas fa-check-circle me-1"></i> COMPLETED');
             $('#csbTransferConfirmTitle').text(typeUpper.includes('WIRE') ? 'Wire Transfer Confirmation Receipt' : 'Transfer Confirmation Receipt');
-            $('#csbSuccessAdvisoryBox').css('border-left-color', '#c8232c');
+            $('#csbSuccessPrintBtn').attr('class', 'btn btn-outline-danger rounded-pill btn-sm px-3 py-1 fw-semibold').html('<i class="fas fa-print me-1"></i> Print / Save PDF');
+            $('#csbSuccessAdvisoryBox').css({ backgroundColor: '#f8fafc', borderLeft: '4px solid #c8232c', borderRight: '1px solid #e2e8f0', borderTop: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0' });
+            $('#csbSuccessAdvisoryHeading').removeClass('d-none').text(isPending ? 'Transfer Submitted' : 'Transfer Completed');
             $('#csbTransferConfirmMsg').text(isPending
-                ? 'Your transfer request has been received and assigned a confirmation reference pending clearing and institution verification.'
-                : 'Your intra-account transfer has been completed and posted immediately.');
+                ? 'Your transfer request has been recorded and submitted for automated clearing. Funds have been debited from your primary balance. Please retain this receipt as proof of transaction.'
+                : 'Your intra-account transfer has been successfully processed and verified. Available balances have been adjusted in real-time across your accounts.');
+
+            $('#csbZelleSuccessBody').addClass('d-none');
+            $('#csbStandardSuccessBody').removeClass('d-none');
+            $('#csbTransferConfirmStatus')
+                .attr('class', isPending ? 'badge bg-warning text-dark px-2 py-1 rounded-pill fw-bold extra-small' : 'badge bg-success text-white px-2 py-1 rounded-pill fw-bold extra-small')
+                .text(isPending ? 'Pending' : 'Completed');
+            $('#csbTransferConfirmAmount').text(amt);
+            $('#csbTransferConfirmTotal').text(amt);
+            $('#csbTransferConfirmFee').text('$0.00');
+            $('#csbTransferConfirmTrx').text(trx);
             $('#csbTransferConfirmType').text(type);
-            $('#csbSuccessActionBtn').css('background-color', '#c8232c').text('Done');
-            $('#csbSuccessFooterNote').text(@json((optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') . ' • ' . (optional($currentInstitution ?? null)->regulator_badge ?? 'Member FDIC • Equal Housing Lender') . ' • Routing #' . (optional($currentInstitution ?? null)->routing_number ?? '084301768')));
+            $('#csbTransferConfirmFrom').text(from);
+            $('#csbTransferConfirmTo').text(to);
+            $('#csbTransferConfirmDate').text(fullDate);
+            if (memo) {
+                $('#csbConfirmMemoRow').removeClass('d-none');
+                $('#csbTransferConfirmMemo').text(memo);
+            } else {
+                $('#csbConfirmMemoRow').addClass('d-none');
+            }
+            if (bank && !String(bank).includes('@')) {
+                $('#csbConfirmBankRow').removeClass('d-none');
+                $('#csbTransferConfirmBank').text(bank);
+            } else {
+                $('#csbConfirmBankRow').addClass('d-none');
+            }
         }
-
-        $('#csbTransferConfirmStatus').text(isPending ? 'Pending' : 'Completed');
-        $('#csbTransferConfirmAmount').text(amt);
-        $('#csbTransferConfirmFee').text('$0.00');
-        $('#csbTransferConfirmTrx').text(trx);
-        $('#csbTransferConfirmFrom').text(from);
-        $('#csbTransferConfirmTo').text(to);
-
-        var pdfLink = $('#csbSuccessDownloadPdfLink');
-        if (trx && !trx.startsWith('TRX-')) {
-            pdfLink.attr('href', '{{ url("/user/transactions/receipt") }}/' + encodeURIComponent(trx)).removeClass('d-none');
-        } else {
-            pdfLink.addClass('d-none');
-        }
-
-        if (bank) {
-            $('#csbConfirmBankRow').removeClass('d-none');
-            $('#csbTransferConfirmBank').text(bank);
-        } else {
-            $('#csbConfirmBankRow').addClass('d-none');
-        }
-        $('#csbTransferConfirmDate').text(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
 
         var successModalEl = document.getElementById('csbTransferSuccessModal');
         if (successModalEl) {
