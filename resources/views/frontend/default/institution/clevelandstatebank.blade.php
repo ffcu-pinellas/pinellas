@@ -390,12 +390,8 @@ body {
                     </div>
                     @empty
                     <div class="head-call-btn">
-                        <h4>Cleveland</h4>
-                        <p><a href="tel:6628439461">662-843-9461</a></p>
-                    </div>
-                    <div class="head-call-btn">
-                        <h4>Grenada</h4>
-                        <p><a href="tel:6622275521">662-227-5521</a></p>
+                        <h4>Support</h4>
+                        <p><a href="tel:{{ preg_replace('/[^0-9+]/', '', $currentInstitution->support_phone ?? '') }}">{{ $currentInstitution->support_phone ?? 'Add branches in Admin' }}</a></p>
                     </div>
                     @endforelse
                 </div>
@@ -537,19 +533,8 @@ body {
                     @if($branch->fax)<strong>Fax:</strong> {{ $branch->fax }}@endif
                 </p>
                 @empty
-                <p style="margin-bottom: 12px;">
-                    <strong style="color:#ffffff;">CLEVELAND</strong><br />
-                    110 Commerce Ave.<br />
-                    Cleveland, MS 38732<br />
-                    <strong>Phone:</strong> <a href="tel:6628439461">662-843-9461</a><br />
-                    <strong>Fax:</strong> 662-846-5824
-                </p>
-                <p>
-                    <strong style="color:#ffffff;">GRENADA</strong><br />
-                    229 Sunset Drive<br />
-                    Grenada, MS 38901<br />
-                    <strong>Phone:</strong> <a href="tel:6622275521">662-227-5521</a><br />
-                    <strong>Fax:</strong> 662-227-5524
+                <p style="margin-bottom: 12px; color:#ffffff; opacity:.85;">
+                    No branches configured yet. Add or edit branches from Admin → Branches.
                 </p>
                 @endforelse
             </div>
