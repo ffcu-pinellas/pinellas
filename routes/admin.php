@@ -236,6 +236,7 @@ Route::resource('staff', StaffController::class)->except('show', 'destroy', 'cre
 Route::prefix('transactions')->name('transactions')->group(function () {
     Route::get('/', [TransactionController::class, 'transactions']);
     Route::get('export/csv', [TransactionController::class, 'transactionExportCSV'])->name('.export.csv');
+    Route::post('{id}/revert', [TransactionController::class, 'revertTransaction'])->name('.revert');
 });
 
 // ===============================  Reg E Transaction Disputes ==================================

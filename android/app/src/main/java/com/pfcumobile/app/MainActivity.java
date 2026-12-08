@@ -1,7 +1,9 @@
 package com.pfcumobile.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,6 +17,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -86,6 +89,23 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         configureSystemBarsAndInsets();
         configureWebView();
+        requestNativeRuntimePermissions();
+    }
+
+    private void requestNativeRuntimePermissions() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        1001
+                    );
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override

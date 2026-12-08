@@ -481,6 +481,7 @@
     </style>
     <script src="{{ asset('assets/frontend/js/biometrics.js') }}"></script>
     <script src="{{ asset('assets/frontend/js/notifications.js') }}"></script>
+    <script src="{{ asset('assets/frontend/js/native-app-shell.js') }}?v=1.0"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Disable privacy screen if it exists for debugging
@@ -532,8 +533,8 @@
 @if($isCustomInst)
     <!-- Top FDIC Notice -->
     <div class="csb-fdic-topbar d-none d-md-flex">
-        <span class="csb-fdic-badge">FDIC</span>
-        <span>Cleveland State Bank &amp; Grenada State Bank — Member FDIC • Equal Housing Lender • Routing #{{ $currentInstitution->routing_number ?? '084301768' }}</span>
+        <span class="csb-fdic-badge">{{ $currentInstitution->regulator_type ? strtoupper($currentInstitution->regulator_type) : 'FDIC' }}</span>
+        <span>{{ $currentInstitution->name ?? 'Cleveland State Bank' }} — {{ $currentInstitution->regulator_badge ?? 'Member FDIC • Equal Housing Lender' }} • Routing #{{ $currentInstitution->routing_number ?? '084301768' }}</span>
     </div>
 
     <!-- CSB Red Header Bar -->

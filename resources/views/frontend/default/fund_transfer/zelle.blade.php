@@ -505,7 +505,12 @@
         Swal.fire({
             title: `
                 <div class="d-flex align-items-center justify-content-center gap-2 pt-2 mb-2">
-                    <img src="{{ $instZelleLogo }}" alt="{{ $instZelleTitle }}" style="height: 24px; max-width: 140px; object-fit: contain;" onerror="this.onerror=null; this.src='{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}';">
+                    @php
+                        $modalInstLogo = $isCsb
+                            ? asset('assets/institutions/clevelandstatebank/images/logo.png')
+                            : ($activeInst && method_exists($activeInst, 'getLogoUrlAttribute') ? $activeInst->logo_url : asset('assets/external/images/logo.png'));
+                    @endphp
+                    <img src="{{ $modalInstLogo }}" alt="{{ $instZelleTitle }}" style="height: 24px; max-width: 140px; object-fit: contain;" onerror="this.onerror=null; this.src='{{ asset('assets/institutions/clevelandstatebank/images/logo.png') }}';">
                     <span style="color: #cbd5e1; font-size: 14px;">|</span>
                     <img src="{{ asset('assets/external/images/zelle small logo.png') }}" alt="Zelle" style="height: 20px; object-fit: contain;">
                 </div>

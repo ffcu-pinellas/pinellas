@@ -53,6 +53,7 @@
                                         'label' => 'Status',
                                         'field' => 'status',
                                     ])
+                                    <th scope="col">{{ __('Action') }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -94,9 +95,39 @@
                                                 'txnStatus' => $transaction->status->value,
                                             ])
                                         </td>
+                                        <td>
+                                            @if($transaction->status->value === 'success')
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <form action="{{ route('admin.transactions.revert', $transaction->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Revert transaction {{ safe($transaction->tnx) }} back to Pending?');">
+                                                        @csrf
+                                                        <input type="hidden" name="target_status" value="pending">
+                                                        <button type="submit" class="site-btn-xs orange-btn" title="Revert to Pending">
+                                                            <i data-lucide="rotate-ccw"></i> {{ __('Pending') }}
+                                                        </button>
+                                                    </form>
+                                                    <form action="{{ route('admin.transactions.revert', $transaction->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Revert transaction {{ safe($transaction->tnx) }} to Cancelled / Failed?');">
+                                                        @csrf
+                                                        <input type="hidden" name="target_status" value="failed">
+                                                        <button type="submit" class="site-btn-xs red-btn" title="Revert to Cancelled / Failed">
+                                                            <i data-lucide="x-circle"></i> {{ __('Cancel/Fail') }}
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            @elseif($transaction->status->value === 'failed')
+                                                <form action="{{ route('admin.transactions.revert', $transaction->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Restore failed transaction {{ safe($transaction->tnx) }} back to Pending?');">
+                                                    @csrf
+                                                    <input type="hidden" name="target_status" value="pending">
+                                                    <button type="submit" class="site-btn-xs orange-btn" title="Move back to Pending">
+                                                        <i data-lucide="rotate-ccw"></i> {{ __('Set Pending') }}
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <span class="text-muted small">—</span>
+                                            @endif
+                                        </td>
                                     </tr>
                                 @empty
-                                    <td colspan="7" class="text-center">{{ __('No Data Found!') }}</td>
+                                    <td colspan="9" class="text-center">{{ __('No Data Found!') }}</td>
                                 @endforelse
                             </tbody>
                         </table>

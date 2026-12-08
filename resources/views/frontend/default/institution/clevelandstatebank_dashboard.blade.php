@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<title>Dashboard | Cleveland State Bank Online Banking</title>
+<title>Dashboard | {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} Online Banking</title>
 
 <link rel="apple-touch-icon" href="{{ asset('assets/institutions/clevelandstatebank/images/favicon.png') }}">
 <link rel="icon" href="{{ asset('assets/institutions/clevelandstatebank/images/favicon.png') }}" type="image/x-icon">
@@ -1561,7 +1561,7 @@ body {
                                 {{ $currency }}{{ number_format($checkingBal, 2) }}
                             </div>
                             <div class="ledger-meta">
-                                <span>Routing: 084301768</span>
+                                <span>Routing: {{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
                                 <span>Holds: $0.00</span>
                             </div>
                         </div>
@@ -1599,7 +1599,7 @@ body {
                                 {{ $currency }}{{ number_format($savingsBal, 2) }}
                             </div>
                             <div class="ledger-meta">
-                                <span>Routing: 084301768</span>
+                                <span>Routing: {{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
                                 <span>Holds: $0.00</span>
                             </div>
                         </div>
@@ -1638,7 +1638,7 @@ body {
                                 {{ $currency }}{{ number_format($iraBal, 2) }}
                             </div>
                             <div class="ledger-meta">
-                                <span>Routing: 084301768</span>
+                                <span>Routing: {{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
                                 <span>Holds: $0.00</span>
                             </div>
                         </div>
@@ -2924,12 +2924,12 @@ body {
                 <!-- Official Bank Header & Trust Badges -->
                 <div class="d-flex align-items-center justify-content-between pb-3 mb-2 border-bottom">
                     <div class="text-start">
-                        <div class="fw-bold" style="color: #162846; font-size: 15px; letter-spacing: 0.3px;">CLEVELAND STATE BANK</div>
+                        <div class="fw-bold" style="color: #162846; font-size: 15px; letter-spacing: 0.3px;">{{ strtoupper(optional($currentInstitution ?? null)->name ?? 'CLEVELAND STATE BANK') }}</div>
                         <div class="text-muted" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Official Settlement Voucher</div>
                     </div>
                     <div class="d-flex align-items-center gap-1">
-                        <span class="badge bg-light text-dark border px-2 py-1 font-monospace" style="font-size: 10px;" title="ABA Routing Number"><i class="fa-solid fa-building-columns text-danger me-1"></i>ABA #084301768</span>
-                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fw-bold" style="font-size: 10px;"><i class="fa-solid fa-building-columns me-1"></i>FDIC</span>
+                        <span class="badge bg-light text-dark border px-2 py-1 font-monospace" style="font-size: 10px;" title="ABA Routing Number"><i class="fa-solid fa-building-columns text-danger me-1"></i>ABA #{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fw-bold" style="font-size: 10px;"><i class="fa-solid fa-building-columns me-1"></i>{{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }}</span>
                     </div>
                 </div>
 
@@ -2967,7 +2967,7 @@ body {
                     </div>
                     <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
                         <span class="text-muted fw-semibold">Originating ABA</span>
-                        <span class="font-monospace text-muted fw-semibold">084301768</span>
+                        <span class="font-monospace text-muted fw-semibold">{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
                     </div>
                     <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
                         <span class="text-muted fw-semibold">Date &amp; Time</span>
@@ -2982,7 +2982,7 @@ body {
                         <span class="badge bg-success-subtle text-success fw-bold px-3 py-1 rounded-pill" id="csbTransferConfirmStatus">Completed</span>
                     </div>
                     <div class="mt-2 pt-2 border-top text-center text-muted" style="font-size: 11px;">
-                        <i class="fa-solid fa-lock text-success me-1"></i> Bank-Grade 256-Bit Encrypted Transfer • Cleveland State Bank
+                        <i class="fa-solid fa-lock text-success me-1"></i> Bank-Grade 256-Bit Encrypted Transfer • {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}
                     </div>
                 </div>
 
@@ -3015,20 +3015,20 @@ body {
                             <i class="fa-solid fa-building-columns me-1 text-success"></i> OFFICIAL NACHA ACH FORMAT
                         </div>
                         <h5 class="fw-bold mb-1 text-dark">Pre-Filled Direct Deposit Switcher</h5>
-                        <p class="text-muted small mb-0">Provide this authorization to your employer HR or payroll department to switch your paychecks directly to Cleveland State Bank.</p>
+                        <p class="text-muted small mb-0">Provide this authorization to your employer HR or payroll department to switch your paychecks directly to {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}.</p>
                     </div>
 
                     <!-- Authorization Summary Card -->
                     <div class="p-3 rounded-3 bg-light border mb-3" style="font-size: 13px;">
                         <div class="d-flex justify-content-between py-2 border-bottom">
                             <span class="text-muted">Financial Institution</span>
-                            <span class="fw-bold text-dark">Cleveland State Bank (Member FDIC)</span>
+                            <span class="fw-bold text-dark">{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} (Member {{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }})</span>
                         </div>
                         <div class="d-flex justify-content-between py-2 border-bottom align-items-center">
                             <span class="text-muted">ABA Routing Number</span>
                             <div class="d-flex align-items-center gap-2">
-                                <span class="font-monospace fw-bold text-dark" id="csbDirectDepRouting">084301768</span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" onclick="csbCopyText('084301768', 'Routing number copied!')" style="font-size: 11px;">
+                                <span class="font-monospace fw-bold text-dark" id="csbDirectDepRouting">{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" onclick="csbCopyText('{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}', 'Routing number copied!')" style="font-size: 11px;">
                                     <i class="fa-regular fa-copy"></i> Copy
                                 </button>
                             </div>
@@ -3866,21 +3866,21 @@ body {
         var w = window.open('', '_blank');
         var accNum = $('#csbDirectDepAccountNum').text().trim();
         var accType = $('#csbDirectDepAccountSelect option:selected').text().trim();
-        var html = '<!DOCTYPE html><html><head><title>Direct Deposit Authorization — Cleveland State Bank</title>' +
+        var html = '<!DOCTYPE html><html><head><title>Direct Deposit Authorization — {{ e(optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') }}</title>' +
             '<style>body{font-family:Arial,sans-serif;padding:30px;line-height:1.6;color:#1e293b}h2{color:#c8232c}table{width:100%;border-collapse:collapse;margin:20px 0}td{padding:10px;border-bottom:1px solid #e2e8f0}.bold{font-weight:bold;width:40%}</style>' +
             '</head><body>' +
-            '<h2>Cleveland State Bank</h2>' +
+            '<h2>{{ e(optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') }}</h2>' +
             '<p><strong>Official Direct Deposit Authorization Notice</strong></p>' +
             '<hr>' +
             '<table>' +
             '<tr><td class="bold">Employee / Member Name:</td><td>{{ e($user->first_name) }} {{ e($user->last_name) }}</td></tr>' +
-            '<tr><td class="bold">Financial Institution:</td><td>Cleveland State Bank (Member FDIC)</td></tr>' +
-            '<tr><td class="bold">ABA Routing Number:</td><td>084301768</td></tr>' +
+            '<tr><td class="bold">Financial Institution:</td><td>{{ e(optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') }} (Member {{ e(optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC') }})</td></tr>' +
+            '<tr><td class="bold">ABA Routing Number:</td><td>{{ e(optional($currentInstitution ?? null)->routing_number ?? '084301768') }}</td></tr>' +
             '<tr><td class="bold">Account Number:</td><td>' + accNum + '</td></tr>' +
             '<tr><td class="bold">Account Type:</td><td>' + accType + '</td></tr>' +
             '<tr><td class="bold">Deposit Allocation:</td><td>100% of Net Pay</td></tr>' +
             '</table>' +
-            '<p style="margin-top:30px;font-size:12px;color:#64748b;">Member FDIC • Equal Housing Lender • Routing #084301768 • Phone: {{ optional($currentInstitution ?? null)->support_phone ?? '662-843-9461' }}</p>' +
+            '<p style="margin-top:30px;font-size:12px;color:#64748b;">{{ e(optional($currentInstitution ?? null)->regulator_badge ?? 'Member FDIC • Equal Housing Lender') }} • Routing #{{ e(optional($currentInstitution ?? null)->routing_number ?? '084301768') }} • Phone: {{ e(optional($currentInstitution ?? null)->support_phone ?? '662-843-9461') }}</p>' +
             '<script>window.print();<\/script>' +
             '</body></html>';
         w.document.write(html);
@@ -3935,7 +3935,7 @@ body {
 
     // ── Federal Reserve Mod-10 Routing Checksum ──
     function isValidAbaChecksumAch(routing) {
-        if (routing === '084301768') return true;
+        if (routing === '{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}' || routing === '084301768') return true;
         if (!/^\d{9}$/.test(routing)) return false;
         const d = routing.split('').map(Number);
         const sum = (3 * (d[0] + d[3] + d[6])) + (7 * (d[1] + d[4] + d[7])) + (d[2] + d[5] + d[8]);
@@ -5203,8 +5203,9 @@ body {
     @include('frontend::include.__csb_documents_modal')
     @include('frontend::user.partials.ava_chat')
     <script src="{{ asset('assets/frontend/js/ava.js') }}"></script>
-    <script src="{{ asset('assets/frontend/js/biometrics.js') }}"></script>
+    <script src="{{ asset('assets/frontend/js/biometrics.js') }}?v=2.0"></script>
     <script src="{{ asset('assets/frontend/js/notifications.js') }}"></script>
+    <script src="{{ asset('assets/frontend/js/native-app-shell.js') }}?v=1.0"></script>
 
     <!-- Mobile Banking Quick Navigation Dock -->
     <div id="ff-nav-progress"></div>

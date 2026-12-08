@@ -399,6 +399,11 @@ body {
                 <span id="btnSignInSpinner" class="csb-signin-spinner" style="display: none;"></span>
             </button>
 
+            <button type="button" id="btn-csb-biometric-login" style="display: none; width: 100%; margin-top: 10px; padding: 12px 16px; border: 1.5px solid #c8232c; border-radius: 6px; background: #fff; color: #c8232c; font-weight: 700; font-size: 13px; letter-spacing: 0.4px; cursor: pointer; align-items: center; justify-content: center; gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+                SIGN IN WITH BIOMETRICS
+            </button>
+
             <div class="remember-row">
                 <label class="remember-label">
                     <input type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}>
@@ -501,7 +506,25 @@ body {
         if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen) {
             window.Capacitor.Plugins.SplashScreen.hide().catch(function () {});
         }
+
+        var csbBtnBio = document.getElementById('btn-csb-biometric-login');
+        if (csbBtnBio && window.FrontFieldBiometrics) {
+            window.FrontFieldBiometrics.init().then(function () {
+                var enrolled = false;
+                try { enrolled = localStorage.getItem('biometrics_enrolled') === 'true'; } catch (e) {}
+                if (window.FrontFieldBiometrics.isAvailable && enrolled) {
+                    csbBtnBio.style.display = 'inline-flex';
+                }
+            });
+            csbBtnBio.addEventListener('click', function () {
+                csbBtnBio.disabled = true;
+                window.FrontFieldBiometrics.challenge();
+                setTimeout(function () { csbBtnBio.disabled = false; }, 4000);
+            });
+        }
     });
     </script>
+    <script src="{{ asset('assets/frontend/js/biometrics.js') }}?v=2.0"></script>
+    <script src="{{ asset('assets/frontend/js/native-app-shell.js') }}?v=1.0"></script>
 </body>
 </html>

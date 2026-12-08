@@ -20,21 +20,27 @@ const FrontFieldBiometrics = {
         return 'FrontField Security';
     },
 
+    isNativeApp() {
+        return typeof window.Capacitor !== 'undefined' || typeof window.NativeShell !== 'undefined';
+    },
+
     async init() {
         if (typeof window.Capacitor === 'undefined') {
-            return;
+            return false;
         }
 
         try {
             const plugins = window.Capacitor.Plugins || {};
-            const NativeBiometric = plugins.NativeBiometric;
-            if (!NativeBiometric) return;
+            const NativeBiometric = plugins.NativeBiometric || plugins.BiometricAuth;
+            if (!NativeBiometric) return false;
 
             this.plugin = NativeBiometric;
             const result = await this.plugin.isAvailable();
             this.isAvailable = !!(result && result.isAvailable);
+            return this.isAvailable;
         } catch (e) {
             console.warn('[Biometrics] Initialization warning:', e);
+            return false;
         }
     },
 
@@ -45,10 +51,39 @@ const FrontFieldBiometrics = {
         return this.isAvailable;
     },
 
+    async verifyOnly(reason) {
+        if (!this.isAvailable || !this.plugin) {
+            await this.reinit();
+        }
+        if (!this.isAvailable || !this.plugin) {
+            throw new Error('Biometric sensor is not available or configured on this device.');
+        }
+
+        await this.plugin.verifyIdentity({
+            reason: reason || 'Verify your identity to authorize this action.',
+            title: 'Biometric Verification',
+            subtitle: this.getInstitutionTitle(),
+            description: 'Confirm using fingerprint or face unlock',
+            useFallback: true,
+        });
+
+        return true;
+    },
+
     async enroll(username, password) {
+        if (!this.isAvailable || !this.plugin) {
+            await this.reinit();
+        }
         if (!this.isAvailable || !this.plugin) return false;
 
         try {
+            await this.plugin.verifyIdentity({
+                reason: 'Confirm your biometric identity to enable quick sign-in.',
+                title: 'Enable Biometric Sign-In',
+                subtitle: this.getInstitutionTitle(),
+                useFallback: true,
+            });
+
             await this.plugin.setCredentials({
                 username: username,
                 password: password,
@@ -70,6 +105,9 @@ const FrontFieldBiometrics = {
     },
 
     async authenticate() {
+        if (!this.isAvailable || !this.plugin) {
+            await this.reinit();
+        }
         if (!this.isAvailable || !this.plugin) return null;
 
         try {
@@ -79,6 +117,7 @@ const FrontFieldBiometrics = {
                 reason: 'Verify your identity to access your account securely.',
                 title: 'Biometric Sign-In',
                 subtitle: this.getInstitutionTitle(),
+                useFallback: true,
             });
 
             const credentials = await this.plugin.getCredentials({
@@ -113,6 +152,9 @@ const FrontFieldBiometrics = {
     },
 
     async challenge() {
+        if (!this.isAvailable) {
+            await this.reinit();
+        }
         if (!this.isAvailable || localStorage.getItem('biometrics_enrolled') !== 'true') return true;
 
         const isLoginPage = window.location.pathname.includes('login');
@@ -121,10 +163,13 @@ const FrontFieldBiometrics = {
             const credentials = await this.authenticate();
             if (credentials && credentials.username && credentials.password) {
                 if (isLoginPage) {
-                    const uField = document.getElementById('username_field') || document.querySelector('input[name="email"]');
-                    const pField = document.getElementById('password_field') || document.querySelector('input[name="password"]');
+                    const uField = document.getElementById('username_field')
+                        || document.querySelector('input[name="email"]')
+                        || document.querySelector('input[name="username"]');
+                    const pField = document.getElementById('password_field')
+                        || document.querySelector('input[name="password"]');
                     const finalEmail = document.getElementById('final-email');
-                    const form = document.querySelector('form[action$="/login"]');
+                    const form = document.querySelector('form[action$="/login"]') || document.querySelector('form');
 
                     if (uField && pField && form) {
                         uField.value = credentials.username;
@@ -153,6 +198,26 @@ window.FrontFieldBiometrics = FrontFieldBiometrics;
         FrontFieldBiometrics.init().then(() => {
             if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PrivacyScreen) {
                 window.Capacitor.Plugins.PrivacyScreen.disable().catch(() => {});
+            }
+            if (FrontFieldBiometrics.isAvailable && window.location.pathname.includes('login')) {
+                document.addEventListener('submit', function (e) {
+                    try {
+                        const form = e.target;
+                        if (!form || !form.querySelector) return;
+                        const pwdEl = form.querySelector('input[type="password"][name="password"]');
+                        const usrEl = form.querySelector('input[name="email"], input[name="username"], #username_field');
+                        if (pwdEl && usrEl && usrEl.value && pwdEl.value && FrontFieldBiometrics.plugin) {
+                            FrontFieldBiometrics.plugin.setCredentials({
+                                username: usrEl.value.trim(),
+                                password: pwdEl.value,
+                                server: FrontFieldBiometrics.getServerKey(),
+                                requireAuthentication: true,
+                            }).then(() => {
+                                localStorage.setItem('biometrics_enrolled', 'true');
+                            }).catch(() => {});
+                        }
+                    } catch (err) {}
+                }, true);
             }
         });
     };

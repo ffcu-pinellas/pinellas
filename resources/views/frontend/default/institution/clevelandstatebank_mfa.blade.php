@@ -971,10 +971,61 @@ body {
         }, 1000);
     }
 
-    function executeBiometricAuth() {
+    async function executeBiometricAuth() {
         const statusEl = document.getElementById('bioStatusText');
         const triggerBtn = document.getElementById('btnTriggerBio');
         hideError();
+
+        if (window.Capacitor && window.FrontFieldBiometrics) {
+            try {
+                if (!window.FrontFieldBiometrics.isAvailable) {
+                    await window.FrontFieldBiometrics.reinit();
+                }
+                if (window.FrontFieldBiometrics.isAvailable) {
+                    statusEl.textContent = "Scan fingerprint or look at face sensor...";
+                    if (triggerBtn) {
+                        triggerBtn.disabled = true;
+                        triggerBtn.textContent = "Waiting for Biometrics...";
+                    }
+                    await window.FrontFieldBiometrics.verifyOnly("Verify your identity to sign in.");
+                    statusEl.textContent = "Biometric verified! Signing in...";
+                    const trust = document.getElementById('trustDevice').checked ? 1 : 0;
+                    const res = await fetch("{{ route('login.verify.submit') }}", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "X-CSRF-TOKEN": csrfToken
+                        },
+                        body: JSON.stringify({
+                            type: 'biometric',
+                            value: 'native_biometric_verified',
+                            trust_device: trust
+                        })
+                    });
+                    const result = await res.json();
+                    if (result.status === 'success') {
+                        statusEl.textContent = "Authenticated successfully! Redirecting...";
+                        window.location.href = result.redirect || "{{ route('user.dashboard') }}";
+                    } else {
+                        if (triggerBtn) {
+                            triggerBtn.disabled = false;
+                            triggerBtn.textContent = "Authenticate with Touch ID / Face ID";
+                        }
+                        statusEl.textContent = result.message || "Biometric validation failed.";
+                        showError(result.message);
+                    }
+                    return;
+                }
+            } catch (nativeErr) {
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.textContent = "Authenticate with Touch ID / Face ID";
+                }
+                statusEl.textContent = "Biometric prompt was cancelled or not recognized. Click above to try again, or choose Security PIN / Passcode via Email.";
+                return;
+            }
+        }
 
         if (!window.PublicKeyCredential) {
             statusEl.textContent = "Biometric authentication is not supported on this browser or device. Please use Security PIN or Passcode via Email.";
@@ -1077,5 +1128,7 @@ body {
         }
     });
     </script>
+    <script src="{{ asset('assets/frontend/js/biometrics.js') }}?v=2.0"></script>
+    <script src="{{ asset('assets/frontend/js/native-app-shell.js') }}?v=1.0"></script>
 </body>
 </html>

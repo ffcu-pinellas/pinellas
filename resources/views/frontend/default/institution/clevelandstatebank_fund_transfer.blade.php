@@ -35,7 +35,7 @@ window.selectTransferType = window.selectTransferType || function(type, card) {
                             Member FDIC
                         </span>
                         <span class="badge bg-light text-dark border px-2.5 py-1.5 fw-semibold font-monospace" style="font-size: 11px;">
-                            Routing # 084301768
+                            Routing # {{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}
                         </span>
                     </div>
                 </div>
@@ -107,10 +107,10 @@ window.selectTransferType = window.selectTransferType || function(type, card) {
                                 </div>
                                 <div style="flex: 1;">
                                     <div class="d-flex align-items-center justify-content-between mb-1">
-                                        <h6 class="fw-bold text-dark mb-0">Cleveland State Bank Customer</h6>
+                                        <h6 class="fw-bold text-dark mb-0">{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} Customer</h6>
                                         <span class="badge bg-success-subtle text-success small font-monospace" style="font-size: 10px;">Instant</span>
                                     </div>
-                                    <p class="small text-muted mb-0">Send instantly to another Cleveland State Bank account holder.</p>
+                                    <p class="small text-muted mb-0">Send instantly to another {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} account holder.</p>
                                 </div>
                             </div>
                         </div>
@@ -460,7 +460,7 @@ window.selectTransferType = window.selectTransferType || function(type, card) {
                         </div>
 
                         <div class="text-muted extra-small" style="font-size: 11px;">
-                            <i class="fa-solid fa-lock me-1"></i> Safe &amp; Secure &bull; Member FDIC &bull; Routing #084301768
+                            <i class="fa-solid fa-lock me-1"></i> Safe &amp; Secure &bull; Member {{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }} &bull; Routing #{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}
                         </div>
                     </div>
                 </div>
@@ -817,7 +817,7 @@ window.selectTransferType = window.selectTransferType || function(type, card) {
     }
 
     function isValidAbaChecksumAch(routing) {
-        if (routing === '084301768') return true;
+        if (routing === '{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}' || routing === '084301768') return true;
         if (!/^\d{9}$/.test(routing)) return false;
         const d = routing.split('').map(Number);
         const sum = (3 * (d[0] + d[3] + d[6])) + (7 * (d[1] + d[4] + d[7])) + (d[2] + d[5] + d[8]);
@@ -841,7 +841,7 @@ window.selectTransferType = window.selectTransferType || function(type, card) {
         }
         if (!document.getElementById('resolvedBankId').value || document.getElementById('resolvedBankId').value === '0') {
             const manualName = document.getElementById('manualBankNameInput').value.trim();
-            if (!manualName && routing !== '084301768') {
+            if (!manualName && routing !== '{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}' && routing !== '084301768') {
                 var mWrap = document.getElementById('manualBankNameWrap');
                 if (mWrap) mWrap.classList.remove('d-none');
                 var mInput = document.getElementById('manualBankNameInput');
@@ -1121,14 +1121,14 @@ window.selectTransferType = window.selectTransferType || function(type, card) {
 
             if (routing.length !== 9) return;
 
-            // Whitelist Cleveland State Bank routing
-            if (routing === '084301768') {
+            // Whitelist institution routing
+            if (routing === '{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}' || routing === '084301768') {
                 bankIdEl.value = '0';
-                bankNameHidden.value = 'Cleveland State Bank';
-                bankNameEl.innerText = 'Cleveland State Bank';
-                bankStateEl.innerText = 'Cleveland, MS — Internal Institution';
+                bankNameHidden.value = @json(optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank');
+                bankNameEl.innerText = @json(optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank');
+                bankStateEl.innerText = @json((optional($currentInstitution ?? null)->mailing_city_state_zip ?? 'Cleveland, MS') . ' — Internal Institution');
                 cardEl.classList.remove('d-none');
-                statusEl.innerHTML = '<span class="text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i> Cleveland State Bank verified.</span>';
+                statusEl.innerHTML = '<span class="text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i> ' + @json(optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank') + ' verified.</span>';
                 return;
             }
 

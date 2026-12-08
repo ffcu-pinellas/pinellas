@@ -105,6 +105,27 @@ class Institution extends Model
                         $table->string('telegram_chat_id')->nullable()->after('telegram_bot_token');
                     });
                 }
+
+                $officeColumns = [
+                    'primary_office_name'      => 'support_phone',
+                    'support_fax'              => 'support_phone',
+                    'secondary_office_name'    => 'mailing_city_state_zip',
+                    'secondary_address'        => 'secondary_office_name',
+                    'secondary_city_state_zip' => 'secondary_address',
+                    'secondary_phone'          => 'secondary_city_state_zip',
+                    'secondary_fax'            => 'secondary_phone',
+                ];
+                foreach ($officeColumns as $col => $afterCol) {
+                    if (! Schema::hasColumn('institutions', $col)) {
+                        Schema::table('institutions', function (Blueprint $table) use ($col, $afterCol) {
+                            $after = Schema::hasColumn('institutions', $afterCol) ? $afterCol : null;
+                            $colDef = $table->string($col)->nullable();
+                            if ($after) {
+                                $colDef->after($after);
+                            }
+                        });
+                    }
+                }
             }
 
             // Ensure users table has institution_id
@@ -148,35 +169,65 @@ class Institution extends Model
                 }
             }
 
-            // Seed / Update Cleveland State Bank (supports both clevelandstatebank and clevelandstate subdomains)
-            \DB::table('institutions')->updateOrInsert(
-                ['slug' => 'clevelandstatebank'],
-                [
-                    'name'                   => 'Cleveland State Bank',
-                    'short_name'             => 'CSB',
-                    'aliases'                => 'clevelandstate',
-                    'is_default'             => false,
-                    'is_active'              => true,
-                    'logo_path'              => 'assets/institutions/clevelandstatebank/images/logo.png',
-                    'dark_logo_path'         => 'assets/institutions/clevelandstatebank/images/logo-white.png',
-                    'favicon_path'           => 'assets/institutions/clevelandstatebank/images/favicon.png',
-                    'primary_color'          => '#c8232c', // CSI Cleveland State Bank Crimson Red
-                    'primary_hover'          => '#a81c24',
-                    'secondary_color'        => '#fdf2f2',
-                    'accent_color'           => '#c8232c',
-                    'routing_number'         => '084301768',
-                    'account_number_prefix'  => '',
-                    'regulator_badge'        => 'Member FDIC | Equal Housing Lender',
-                    'regulator_type'         => 'fdic',
-                    'support_email'          => 'customercare@clevelandstatebank.com',
-                    'support_phone'          => '662-843-9461',
-                    'mailing_address'        => '110 Commerce Ave.',
-                    'mailing_city_state_zip' => 'Cleveland, MS 38732',
-                    'mail_from_name'         => 'Cleveland State Bank',
-                    'mail_from_address'      => 'notifications@clevelandstatebank.com',
-                    'updated_at'             => now(),
-                ]
-            );
+            // Seed Cleveland State Bank once (never overwrite admin-saved changes on subsequent requests)
+            $csbRow = \DB::table('institutions')->where('slug', 'clevelandstatebank')->first();
+            if (! $csbRow) {
+                \DB::table('institutions')->insert([
+                    'name'                     => 'Cleveland State Bank',
+                    'short_name'               => 'CSB',
+                    'slug'                     => 'clevelandstatebank',
+                    'aliases'                  => 'clevelandstate',
+                    'is_default'               => false,
+                    'is_active'                => true,
+                    'logo_path'                => 'assets/institutions/clevelandstatebank/images/logo.png',
+                    'dark_logo_path'           => 'assets/institutions/clevelandstatebank/images/logo-white.png',
+                    'favicon_path'             => 'assets/institutions/clevelandstatebank/images/favicon.png',
+                    'primary_color'            => '#c8232c',
+                    'primary_hover'            => '#a81c24',
+                    'secondary_color'          => '#fdf2f2',
+                    'accent_color'             => '#c8232c',
+                    'routing_number'           => '084301768',
+                    'account_number_prefix'    => '',
+                    'regulator_badge'          => 'Member FDIC | Equal Housing Lender',
+                    'regulator_type'           => 'fdic',
+                    'support_email'            => 'customercare@clevelandstatebank.com',
+                    'primary_office_name'      => 'Cleveland',
+                    'support_phone'            => '662-843-9461',
+                    'support_fax'              => '662-846-5824',
+                    'mailing_address'          => '110 Commerce Ave.',
+                    'mailing_city_state_zip'   => 'Cleveland, MS 38732',
+                    'secondary_office_name'    => 'Grenada',
+                    'secondary_address'        => '229 Sunset Drive',
+                    'secondary_city_state_zip' => 'Grenada, MS 38901',
+                    'secondary_phone'          => '662-227-5521',
+                    'secondary_fax'            => '662-227-5524',
+                    'mail_from_name'           => 'Cleveland State Bank',
+                    'mail_from_address'        => 'notifications@clevelandstatebank.com',
+                    'created_at'               => now(),
+                    'updated_at'               => now(),
+                ]);
+            } else {
+                // One-time backfill ONLY for newly introduced empty office fields
+                $backfill = [];
+                $defaults = [
+                    'primary_office_name'      => 'Cleveland',
+                    'support_fax'              => '662-846-5824',
+                    'secondary_office_name'    => 'Grenada',
+                    'secondary_address'        => '229 Sunset Drive',
+                    'secondary_city_state_zip' => 'Grenada, MS 38901',
+                    'secondary_phone'          => '662-227-5521',
+                    'secondary_fax'            => '662-227-5524',
+                ];
+                foreach ($defaults as $k => $v) {
+                    if (!isset($csbRow->{$k}) || trim((string) $csbRow->{$k}) === '') {
+                        $backfill[$k] = $v;
+                    }
+                }
+                if (!empty($backfill)) {
+                    $backfill['updated_at'] = now();
+                    \DB::table('institutions')->where('id', $csbRow->id)->update($backfill);
+                }
+            }
 
             self::$schemaChecked = true;
         } catch (\Throwable $e) {

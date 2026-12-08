@@ -99,23 +99,59 @@
                         {{-- Contact & Address --}}
                         <div class="card border-0 shadow-sm mb-4" style="border-radius:12px">
                             <div class="card-body">
-                                <h6 class="fw-bold mb-3"><i data-lucide="map-pin" class="me-2" style="width:16px"></i>Contact & Address</h6>
+                                <h6 class="fw-bold mb-3"><i data-lucide="map-pin" class="me-2" style="width:16px"></i>Main &amp; Branch Offices / Contact</h6>
                                 <div class="row g-3">
                                     <div class="col-md-6">
                                         <label class="form-label small fw-bold text-muted text-uppercase">Support Email</label>
-                                        <input type="email" name="support_email" class="form-control" value="{{ old('support_email', $institution->support_email) }}" placeholder="support@clevelandstatebank.com">
+                                        <input type="email" name="support_email" class="form-control" value="{{ old('support_email', $institution->support_email) }}" placeholder="customercare@clevelandstatebank.com">
                                     </div>
                                     <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-muted text-uppercase">Support Phone</label>
-                                        <input type="text" name="support_phone" class="form-control" value="{{ old('support_phone', $institution->support_phone) }}" placeholder="216-XXX-XXXX">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Main Office Label</label>
+                                        <input type="text" name="primary_office_name" class="form-control" value="{{ old('primary_office_name', $institution->primary_office_name) }}" placeholder="e.g. Cleveland">
                                     </div>
                                     <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-muted text-uppercase">Mailing Address</label>
-                                        <input type="text" name="mailing_address" class="form-control" value="{{ old('mailing_address', $institution->mailing_address) }}" placeholder="P.O. Box 2300">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Main Phone</label>
+                                        <input type="text" name="support_phone" class="form-control" value="{{ old('support_phone', $institution->support_phone) }}" placeholder="662-843-9461">
                                     </div>
                                     <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-muted text-uppercase">City, State ZIP</label>
-                                        <input type="text" name="mailing_city_state_zip" class="form-control" value="{{ old('mailing_city_state_zip', $institution->mailing_city_state_zip) }}" placeholder="Cleveland, OH 44166">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Main Fax</label>
+                                        <input type="text" name="support_fax" class="form-control" value="{{ old('support_fax', $institution->support_fax) }}" placeholder="662-846-5824">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Main Street Address</label>
+                                        <input type="text" name="mailing_address" class="form-control" value="{{ old('mailing_address', $institution->mailing_address) }}" placeholder="110 Commerce Ave.">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Main City, State ZIP</label>
+                                        <input type="text" name="mailing_city_state_zip" class="form-control" value="{{ old('mailing_city_state_zip', $institution->mailing_city_state_zip) }}" placeholder="Cleveland, MS 38732">
+                                    </div>
+
+                                    <div class="col-12 pt-2 border-top">
+                                        <span class="small fw-bold text-uppercase text-muted">Secondary / Branch Office (optional)</span>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Branch Label</label>
+                                        <input type="text" name="secondary_office_name" class="form-control" value="{{ old('secondary_office_name', $institution->secondary_office_name) }}" placeholder="e.g. Grenada">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Branch Phone</label>
+                                        <input type="text" name="secondary_phone" class="form-control" value="{{ old('secondary_phone', $institution->secondary_phone) }}" placeholder="662-227-5521">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Branch Fax</label>
+                                        <input type="text" name="secondary_fax" class="form-control" value="{{ old('secondary_fax', $institution->secondary_fax) }}" placeholder="662-227-5524">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Branch Street Address</label>
+                                        <input type="text" name="secondary_address" class="form-control" value="{{ old('secondary_address', $institution->secondary_address) }}" placeholder="229 Sunset Drive">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-muted text-uppercase">Branch City, State ZIP</label>
+                                        <input type="text" name="secondary_city_state_zip" class="form-control" value="{{ old('secondary_city_state_zip', $institution->secondary_city_state_zip) }}" placeholder="Grenada, MS 38901">
+                                    </div>
+
+                                    <div class="col-12 pt-2 border-top">
+                                        <span class="small fw-bold text-uppercase text-muted">Email &amp; Telegram</span>
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label small fw-bold text-muted text-uppercase">Email From Name</label>

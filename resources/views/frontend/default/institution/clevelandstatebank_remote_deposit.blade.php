@@ -1,7 +1,7 @@
 @extends('frontend::layouts.user')
 
 @section('title')
-{{ __('Remote Check Deposit — Cleveland State Bank') }}
+{{ __('Remote Check Deposit') }} — {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}
 @endsection
 
 @section('content')
@@ -21,7 +21,7 @@
                     <i class="fa-solid fa-building-columns me-1"></i> FDIC Insured
                 </span>
                 <span class="badge rounded-pill px-3 py-1 text-uppercase fw-bold bg-light text-secondary border font-monospace" style="font-size: 11px;">
-                    ABA #084301768
+                    ABA #{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}
                 </span>
             </div>
         </div>
@@ -100,7 +100,7 @@
                 <div>
                     <div class="fw-bold text-dark mb-1">Endorsement Requirement</div>
                     <div class="text-muted">
-                        Please endorse the back of your check with your legal signature and write <strong>"For Mobile Deposit Only — Cleveland State Bank"</strong> below your signature.
+                        Please endorse the back of your check with your legal signature and write <strong>"For Mobile Deposit Only — {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}"</strong> below your signature.
                     </div>
                 </div>
             </div>

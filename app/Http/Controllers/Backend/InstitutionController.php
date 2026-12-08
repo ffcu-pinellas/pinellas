@@ -312,6 +312,14 @@ class InstitutionController extends Controller
 
         $institution->update($data);
 
+        // Clear cached views/config/institution lookups so changes reflect site-wide immediately
+        try {
+            \Illuminate\Support\Facades\Cache::forget('telegram_authorized_chat_ids');
+            \Illuminate\Support\Facades\Artisan::call('view:clear');
+        } catch (\Throwable $ce) {
+            // Non-blocking
+        }
+
         // Auto-register Telegram Webhook if telegram_bot_token is configured
         if (!empty($institution->telegram_bot_token)) {
             try {
@@ -375,10 +383,17 @@ class InstitutionController extends Controller
             'account_number_prefix'  => 'nullable|string|max:20',
             'regulator_badge'        => 'nullable|string|max:100',
             'regulator_type'         => 'nullable|in:ncua,fdic',
-            'support_email'          => 'nullable|email|max:100',
-            'support_phone'          => 'nullable|string|max:30',
-            'mailing_address'        => 'nullable|string|max:200',
-            'mailing_city_state_zip' => 'nullable|string|max:100',
+            'support_email'            => 'nullable|email|max:100',
+            'primary_office_name'      => 'nullable|string|max:80',
+            'support_phone'            => 'nullable|string|max:40',
+            'support_fax'              => 'nullable|string|max:40',
+            'mailing_address'          => 'nullable|string|max:200',
+            'mailing_city_state_zip'   => 'nullable|string|max:120',
+            'secondary_office_name'    => 'nullable|string|max:80',
+            'secondary_address'        => 'nullable|string|max:200',
+            'secondary_city_state_zip' => 'nullable|string|max:120',
+            'secondary_phone'          => 'nullable|string|max:40',
+            'secondary_fax'            => 'nullable|string|max:40',
             'mail_from_name'         => 'nullable|string|max:100',
             'mail_from_address'      => 'nullable|email|max:100',
             'telegram_bot_token'     => 'nullable|string|max:250',

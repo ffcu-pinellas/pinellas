@@ -60,6 +60,14 @@ class AbaRoutingService
         if ($clean === '084301768') {
             return true;
         }
+        try {
+            $instMatch = \App\Models\Institution::where('routing_number', $clean)->exists();
+            if ($instMatch) {
+                return true;
+            }
+        } catch (\Throwable $e) {
+            // Fallback silently
+        }
         if (!preg_match('/^\d{9}$/', $clean)) {
             return false;
         }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" />
-<title>Cleveland State Bank | Online Banking</title>
+<title>{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} | Online Banking</title>
 
 <link rel="icon" href="{{ asset('assets/institutions/clevelandstatebank/images/favicon.png') }}" sizes="32x32" />
 <link rel="icon" href="{{ asset('assets/institutions/clevelandstatebank/images/favicon.png') }}" sizes="192x192" />
@@ -365,7 +365,7 @@ body {
     <header>
         <div class="et_pb_section_0_tb_header">
             <div style="max-width:1200px; margin:0 auto; text-align:center;">
-                <p>Cleveland State Bank will never contact you and ask for any personal information. This includes your debit card number, online banking password, answers to your security questions, and your full social security number. <br />If you are suspicious, call us directly at {{ $currentInstitution->support_phone ?? '662-843-9461' }}.</p>
+                <p>{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }} will never contact you and ask for any personal information. This includes your debit card number, online banking password, answers to your security questions, and your full social security number. <br />If you are suspicious, call us directly at {{ optional($currentInstitution ?? null)->support_phone ?? '662-843-9461' }}.</p>
             </div>
         </div>
 
@@ -383,17 +383,23 @@ body {
                     <span><strong>FDIC-Insured</strong> — Backed by the full faith and credit of the U.S. Government</span>
                 </div>
                 <div class="top-header-right-col">
-                    @forelse(($branches ?? collect())->take(2) as $branch)
+                    @php
+                        $csbSiteInst = $currentInstitution ?? (app()->bound('institution') ? app('institution') : null);
+                        $pOfficeName = $csbSiteInst->primary_office_name ?? 'Cleveland';
+                        $pPhone = $csbSiteInst->support_phone ?? '662-843-9461';
+                        $sOfficeName = $csbSiteInst->secondary_office_name ?? 'Grenada';
+                        $sPhone = $csbSiteInst->secondary_phone ?? '662-227-5521';
+                    @endphp
                     <div class="head-call-btn">
-                        <h4>{{ $branch->name }}</h4>
-                        <p>@if($branch->phone)<a href="tel:{{ preg_replace('/[^0-9+]/', '', $branch->phone) }}">{{ $branch->phone }}</a>@endif</p>
+                        <h4>{{ $pOfficeName }}</h4>
+                        <p><a href="tel:{{ preg_replace('/\D/', '', $pPhone) }}">{{ $pPhone }}</a></p>
                     </div>
-                    @empty
+                    @if($sOfficeName || $sPhone)
                     <div class="head-call-btn">
-                        <h4>Support</h4>
-                        <p><a href="tel:{{ preg_replace('/[^0-9+]/', '', $currentInstitution->support_phone ?? '') }}">{{ $currentInstitution->support_phone ?? 'Add branches in Admin' }}</a></p>
+                        <h4>{{ $sOfficeName }}</h4>
+                        <p><a href="tel:{{ preg_replace('/\D/', '', $sPhone) }}">{{ $sPhone }}</a></p>
                     </div>
-                    @endforelse
+                    @endif
                 </div>
             </div>
         </div>
@@ -525,18 +531,36 @@ body {
 
             <div>
                 <h4>Main Offices</h4>
-                @forelse(($branches ?? collect()) as $branch)
+                @php
+                    $csbFooterInst = $currentInstitution ?? (app()->bound('institution') ? app('institution') : null);
+                    $mainOfficeName = $csbFooterInst->primary_office_name ?? 'Cleveland';
+                    $mainAddress = $csbFooterInst->mailing_address ?? '110 Commerce Ave.';
+                    $mainCityZip = $csbFooterInst->mailing_city_state_zip ?? 'Cleveland, MS 38732';
+                    $mainPhone = $csbFooterInst->support_phone ?? '662-843-9461';
+                    $mainFax = $csbFooterInst->support_fax ?? '662-846-5824';
+
+                    $secOfficeName = $csbFooterInst->secondary_office_name ?? 'Grenada';
+                    $secAddress = $csbFooterInst->secondary_address ?? '229 Sunset Drive';
+                    $secCityZip = $csbFooterInst->secondary_city_state_zip ?? 'Grenada, MS 38901';
+                    $secPhone = $csbFooterInst->secondary_phone ?? '662-227-5521';
+                    $secFax = $csbFooterInst->secondary_fax ?? '662-227-5524';
+                @endphp
                 <p style="margin-bottom: 12px;">
-                    <strong style="color:#ffffff;">{{ strtoupper($branch->name) }}</strong><br />
-                    {{ $branch->address }}<br />
-                    @if($branch->phone)<strong>Phone:</strong> <a href="tel:{{ preg_replace('/[^0-9+]/', '', $branch->phone) }}">{{ $branch->phone }}</a><br />@endif
-                    @if($branch->fax)<strong>Fax:</strong> {{ $branch->fax }}@endif
+                    <strong style="color:#ffffff;">{{ strtoupper($mainOfficeName) }}</strong><br />
+                    @if($mainAddress){{ $mainAddress }}<br />@endif
+                    @if($mainCityZip){{ $mainCityZip }}<br />@endif
+                    @if($mainPhone)<strong>Phone:</strong> <a href="tel:{{ preg_replace('/[^0-9+]/', '', $mainPhone) }}">{{ $mainPhone }}</a><br />@endif
+                    @if($mainFax)<strong>Fax:</strong> {{ $mainFax }}@endif
                 </p>
-                @empty
-                <p style="margin-bottom: 12px; color:#ffffff; opacity:.85;">
-                    No branches configured yet. Add or edit branches from Admin → Branches.
+                @if($secOfficeName || $secAddress || $secPhone || $secFax)
+                <p style="margin-bottom: 12px;">
+                    <strong style="color:#ffffff;">{{ strtoupper($secOfficeName ?: 'Branch Office') }}</strong><br />
+                    @if($secAddress){{ $secAddress }}<br />@endif
+                    @if($secCityZip){{ $secCityZip }}<br />@endif
+                    @if($secPhone)<strong>Phone:</strong> <a href="tel:{{ preg_replace('/[^0-9+]/', '', $secPhone) }}">{{ $secPhone }}</a><br />@endif
+                    @if($secFax)<strong>Fax:</strong> {{ $secFax }}@endif
                 </p>
-                @endforelse
+                @endif
             </div>
 
             <div>
@@ -556,8 +580,8 @@ body {
                     <img src="{{ asset('assets/institutions/clevelandstatebank/images/ehl-white.png') }}" alt="Equal Housing Lender" style="height:48px; object-fit:contain;">
                 </div>
                 <p style="color:#a0aec0; font-size:13px; line-height:1.5;">
-                    Member FDIC | Equal Housing Lender<br />
-                    Routing #: 084301768
+                    {{ optional($currentInstitution ?? null)->regulator_badge ?? 'Member FDIC | Equal Housing Lender' }}<br />
+                    Routing #: {{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}
                 </p>
             </div>
         </div>
@@ -567,7 +591,7 @@ body {
     <div class="bottom-footer">
         <div class="bottom-footer-inner">
             <div>
-                &copy; Copyright {{ date('Y') }} Cleveland State Bank. All Rights Reserved.
+                &copy; Copyright {{ date('Y') }} {{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}. All Rights Reserved.
             </div>
             <div>
                 <a href="{{ route('login') }}" style="color:#a0aec0; text-decoration:none; margin-right:15px;">Privacy Policy</a>

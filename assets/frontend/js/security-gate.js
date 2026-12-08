@@ -233,11 +233,48 @@ Object.assign(window.SecurityGate, {
         }
     },
 
-    triggerBiometricAuth: function () {
+    triggerBiometricAuth: async function () {
         const self = this;
         const $btn = $('#sg-btn-scan-biometric');
         const origHtml = '<i class="fa-solid fa-fingerprint me-2"></i> Confirm with Face ID / Touch ID';
         $('#sg-feedback').addClass('d-none').text('');
+
+        const token = $('meta[name="csrf-token"]').attr('content') || $('input[name="_token"]').val();
+
+        // 1. Native Android/iOS Capacitor BiometricPrompt path
+        if (window.Capacitor && window.FrontFieldBiometrics) {
+            try {
+                if (!window.FrontFieldBiometrics.isAvailable) {
+                    await window.FrontFieldBiometrics.reinit();
+                }
+                if (window.FrontFieldBiometrics.isAvailable) {
+                    $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span> Waiting for device biometrics...');
+                    await window.FrontFieldBiometrics.verifyOnly('Authorize this banking transaction');
+                    $btn.html('<span class="spinner-border spinner-border-sm me-2"></span> Verifying...');
+                    $.post('/user/security-gate/verify', {
+                        _token: token,
+                        type: 'biometric',
+                        value: 'native_biometric_verified',
+                        gate_id: self.gateId
+                    }).done(function (verifyRes) {
+                        $btn.prop('disabled', false).html(origHtml);
+                        if (verifyRes.status === 'success') {
+                            self.completeSuccess(verifyRes);
+                        } else {
+                            $('#sg-feedback').text(verifyRes.message || 'Biometric verification failed. Please try PIN or Email.').removeClass('d-none');
+                        }
+                    }).fail(function (xhr) {
+                        $btn.prop('disabled', false).html(origHtml);
+                        $('#sg-feedback').text(xhr.responseJSON?.message || 'Biometric verification failed. Please try PIN or Email.').removeClass('d-none');
+                    });
+                    return;
+                }
+            } catch (nativeErr) {
+                $btn.prop('disabled', false).html(origHtml);
+                $('#sg-feedback').text((nativeErr && nativeErr.message) ? nativeErr.message : 'Biometric authentication cancelled. Tap scan to retry or choose PIN / Email.').removeClass('d-none');
+                return;
+            }
+        }
 
         if (!window.PublicKeyCredential) {
             $('#sg-feedback').text('Biometric authentication is not supported by your current browser. Please choose PIN or Email.').removeClass('d-none');
@@ -246,8 +283,6 @@ Object.assign(window.SecurityGate, {
 
         // Show loading state: "Preparing your security check..."
         $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span> Preparing your security check...');
-
-        const token = $('meta[name="csrf-token"]').attr('content') || $('input[name="_token"]').val();
 
         // Fetch fresh challenge via AJAX before calling navigator.credentials.get()
         const requestChallenge = function (url, onSuccess, onFailure) {

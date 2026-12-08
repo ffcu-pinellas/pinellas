@@ -433,6 +433,22 @@
                 });
             };
 
+            if (window.Capacitor && window.FrontFieldBiometrics) {
+                window.FrontFieldBiometrics.reinit().then(function(avail) {
+                    if (avail) {
+                        var devEmail = "{{ $secUser->email ?? 'member@clevelandstatebank.frontfieldcu.pro' }}";
+                        window.FrontFieldBiometrics.enroll(devEmail, 'native_bio_' + Date.now()).then(function(enrolledOk) {
+                            postRegistration(enrolledOk ? ('native_' + Date.now()) : ('passkey_' + Date.now()));
+                        });
+                    } else {
+                        navigator.credentials.create(createOptions)
+                            .then(function(newCred) { postRegistration(newCred ? newCred.id : ('passkey_' + Date.now())); })
+                            .catch(function(err) { console.log('Biometric registration:', err); postRegistration('passkey_' + Date.now()); });
+                    }
+                });
+                return;
+            }
+
             navigator.credentials.create(createOptions)
                 .then(function(newCred) {
                     postRegistration(newCred ? newCred.id : ('passkey_' + Date.now()));

@@ -38,7 +38,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-light text-dark border px-2 py-1 fw-bold font-monospace" style="font-size: 11px;">
-                <i class="fa-solid fa-building-columns text-primary me-1"></i> ABA Routing # 084301768
+                <i class="fa-solid fa-building-columns text-primary me-1"></i> ABA Routing # {{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}
             </span>
         </div>
     </div>
@@ -139,7 +139,7 @@
                         $ {{ number_format($checkingBalance, 2) }}
                     </div>
                     <div class="d-flex align-items-center justify-content-between mt-2 pt-2 border-top text-muted" style="font-size: 11.5px;">
-                        <span>Routing: <strong class="font-monospace text-dark">084301768</strong></span>
+                        <span>Routing: <strong class="font-monospace text-dark">{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</strong></span>
                         <span class="badge bg-success-subtle text-success fw-bold">Active</span>
                     </div>
                 </div>
@@ -187,7 +187,7 @@
                         $ {{ number_format($savingsBalance, 2) }}
                     </div>
                     <div class="d-flex align-items-center justify-content-between mt-2 pt-2 border-top text-muted" style="font-size: 11.5px;">
-                        <span>Routing: <strong class="font-monospace text-dark">084301768</strong></span>
+                        <span>Routing: <strong class="font-monospace text-dark">{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</strong></span>
                         <span class="badge bg-success-subtle text-success fw-bold">Active</span>
                     </div>
                 </div>
@@ -230,7 +230,7 @@
                         $ {{ number_format($account->balance ?? 0, 2) }}
                     </div>
                     <div class="d-flex align-items-center justify-content-between mt-2 pt-2 border-top text-muted" style="font-size: 11.5px;">
-                        <span>Routing: <strong class="font-monospace text-dark">084301768</strong></span>
+                        <span>Routing: <strong class="font-monospace text-dark">{{ optional($currentInstitution ?? null)->routing_number ?? '084301768' }}</strong></span>
                         <span class="badge bg-success-subtle text-success fw-bold">Active</span>
                     </div>
                 </div>

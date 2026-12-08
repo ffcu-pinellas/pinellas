@@ -81,6 +81,48 @@ class TransactionController extends Controller
         return $transactions;
     }
 
+    public function revertTransaction(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'target_status' => 'required|in:pending,failed',
+            'note'          => 'nullable|string|max:255',
+        ]);
+
+        $transaction = Transaction::with('user')->findOrFail($id);
+        $admin = auth('admin')->user();
+
+        if ($admin && $admin->hasAnyRole(['Account Officer', 'Account-Officer'], 'admin') && !$admin->hasAnyRole(['Super-Admin', 'Super Admin'], 'admin')) {
+            if ((int) ($transaction->user?->staff_id ?? 0) !== (int) $admin->id) {
+                notify()->error(__('You do not have permission to revert this member transaction.'), 'Error');
+                return back();
+            }
+        }
+
+        if ($admin && method_exists($admin, 'hasInstitutionAccess') && $transaction->user?->institution_id) {
+            if (!$admin->hasInstitutionAccess($transaction->user->institution_id)) {
+                notify()->error(__('Institution scope restriction: cannot modify this transaction.'), 'Error');
+                return back();
+            }
+        }
+
+        $note = trim((string) ($validated['note'] ?? ''));
+        $adminLabel = $admin ? $admin->name : 'Admin Portal';
+        $actionMessage = $note !== '' ? "{$note} (by {$adminLabel})" : "Reverted via Admin Portal by {$adminLabel}";
+
+        $service = new \App\Services\TelegramApprovalService();
+        $result = $validated['target_status'] === 'pending'
+            ? $service->revertToPending($transaction, $actionMessage)
+            : $service->revertToFailed($transaction, $actionMessage);
+
+        if ($result['success']) {
+            notify()->success($result['message'], 'Success');
+        } else {
+            notify()->error($result['message'], 'Error');
+        }
+
+        return back();
+    }
+
     public function transactionExportCSV(Request $request)
     {
         $transactions = $this->getTransactionData($request, true);

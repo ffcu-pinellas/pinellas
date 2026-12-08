@@ -284,10 +284,19 @@
                         @method('PUT')
 
                         <input type="hidden" name="redirect_to" value="control">
-                        <input type="hidden" name="name" value="{{ $selectedInstitution->name }}">
-                        <input type="hidden" name="short_name" value="{{ $selectedInstitution->short_name }}">
                         <input type="hidden" name="primary_hover" value="{{ $selectedInstitution->primary_hover ?? '#a81c24' }}">
                         <input type="hidden" name="secondary_color" value="{{ $selectedInstitution->secondary_color ?? '#fdf2f2' }}">
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-8">
+                                <label class="form-label small fw-semibold text-muted">{{ __('Institution Name') }}</label>
+                                <input type="text" name="name" class="form-control" value="{{ old('name', $selectedInstitution->name) }}" required>
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-semibold text-muted">{{ __('Short Name') }}</label>
+                                <input type="text" name="short_name" class="form-control" value="{{ old('short_name', $selectedInstitution->short_name) }}" required>
+                            </div>
+                        </div>
 
                         {{-- Branding & Logo Upload --}}
                         <div class="mb-3">
@@ -335,9 +344,22 @@
                             </div>
                         </div>
 
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold text-muted">{{ __('ABA Routing Number') }}</label>
+                                <input type="text" name="routing_number" class="form-control" value="{{ old('routing_number', $selectedInstitution->routing_number) }}" placeholder="e.g. 084301768">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold text-muted">{{ __('Regulator Type') }}</label>
+                                <select name="regulator_type" class="form-select">
+                                    <option value="ncua" @selected(old('regulator_type', $selectedInstitution->regulator_type) === 'ncua')>NCUA</option>
+                                    <option value="fdic" @selected(old('regulator_type', $selectedInstitution->regulator_type) === 'fdic')>FDIC</option>
+                                </select>
+                            </div>
+                        </div>
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold text-muted">{{ __('ABA Routing Number') }}</label>
-                            <input type="text" name="routing_number" class="form-control" value="{{ old('routing_number', $selectedInstitution->routing_number) }}" placeholder="e.g. 263177742">
+                            <label class="form-label small fw-semibold text-muted">{{ __('Regulator Footer Text') }}</label>
+                            <input type="text" name="regulator_badge" class="form-control" value="{{ old('regulator_badge', $selectedInstitution->regulator_badge) }}">
                         </div>
 
                         <div class="row g-2 mb-3">
@@ -356,14 +378,46 @@
                             <input type="email" name="support_email" class="form-control" value="{{ old('support_email', $selectedInstitution->support_email) }}">
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold text-muted">{{ __('Support Phone') }}</label>
-                            <input type="text" name="support_phone" class="form-control" value="{{ old('support_phone', $selectedInstitution->support_phone) }}">
+                        <div class="p-3 bg-light rounded border mb-3">
+                            <div class="small fw-bold text-uppercase text-muted mb-2">{{ __('Main Office') }}</div>
+                            <div class="mb-2">
+                                <input type="text" name="primary_office_name" class="form-control form-control-sm" value="{{ old('primary_office_name', $selectedInstitution->primary_office_name) }}" placeholder="Office Name (e.g. Cleveland)">
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <input type="text" name="support_phone" class="form-control form-control-sm" value="{{ old('support_phone', $selectedInstitution->support_phone) }}" placeholder="Phone">
+                                </div>
+                                <div class="col-6">
+                                    <input type="text" name="support_fax" class="form-control form-control-sm" value="{{ old('support_fax', $selectedInstitution->support_fax) }}" placeholder="Fax">
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <input type="text" name="mailing_address" class="form-control form-control-sm" value="{{ old('mailing_address', $selectedInstitution->mailing_address) }}" placeholder="Street Address">
+                            </div>
+                            <div>
+                                <input type="text" name="mailing_city_state_zip" class="form-control form-control-sm" value="{{ old('mailing_city_state_zip', $selectedInstitution->mailing_city_state_zip) }}" placeholder="City, State ZIP">
+                            </div>
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold text-muted">{{ __('Mailing Address') }}</label>
-                            <input type="text" name="mailing_address" class="form-control" value="{{ old('mailing_address', $selectedInstitution->mailing_address) }}">
+                        <div class="p-3 bg-light rounded border mb-3">
+                            <div class="small fw-bold text-uppercase text-muted mb-2">{{ __('Branch / Second Office') }}</div>
+                            <div class="mb-2">
+                                <input type="text" name="secondary_office_name" class="form-control form-control-sm" value="{{ old('secondary_office_name', $selectedInstitution->secondary_office_name) }}" placeholder="Branch Name (e.g. Grenada)">
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <input type="text" name="secondary_phone" class="form-control form-control-sm" value="{{ old('secondary_phone', $selectedInstitution->secondary_phone) }}" placeholder="Phone">
+                                </div>
+                                <div class="col-6">
+                                    <input type="text" name="secondary_fax" class="form-control form-control-sm" value="{{ old('secondary_fax', $selectedInstitution->secondary_fax) }}" placeholder="Fax">
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <input type="text" name="secondary_address" class="form-control form-control-sm" value="{{ old('secondary_address', $selectedInstitution->secondary_address) }}" placeholder="Street Address">
+                            </div>
+                            <div>
+                                <input type="text" name="secondary_city_state_zip" class="form-control form-control-sm" value="{{ old('secondary_city_state_zip', $selectedInstitution->secondary_city_state_zip) }}" placeholder="City, State ZIP">
+                            </div>
                         </div>
 
                         <div class="mb-3">

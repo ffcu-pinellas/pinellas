@@ -12,6 +12,14 @@
     $zelleLogo = $isCsb ? asset('assets/institutions/clevelandstatebank/images/logo-white.png') : asset('assets/external/images/frontfield_logo_white_1774915533306.png');
     $zelleTitle = $activeInst ? $activeInst->name : 'Cleveland State Bank';
     $isSelf = ($responseData['type'] ?? '') === 'self';
+    $transferLabel = match($responseData['type'] ?? '') {
+        'self' => __('Intra-Account Transfer'),
+        'member' => __('Institution Member Transfer'),
+        'external' => __('External ACH Bank Transfer'),
+        'zelle' => __('Zelle® payment'),
+        default => __('Electronic Fund Transfer'),
+    };
+    $isZelle = ($responseData['type'] ?? '') === 'zelle';
 @endphp
 <div class="row justify-content-center">
     <div class="col-lg-7 col-md-10 col-12">
@@ -21,7 +29,11 @@
                 <div class="d-flex align-items-center gap-3">
                     <img src="{{ $zelleLogo }}" alt="{{ $zelleTitle }}" style="height: 32px; max-width: 170px; object-fit: contain;" onerror="this.onerror=null; this.src='{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}';">
                     <div style="width: 1px; height: 24px; background-color: rgba(255,255,255,0.3);"></div>
-                    <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" alt="Zelle" style="height: 24px; width: auto; object-fit: contain;">
+                    @if($isZelle)
+                        <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" alt="Zelle" style="height: 24px; width: auto; object-fit: contain;">
+                    @else
+                        <span class="text-white fw-bold small text-uppercase" style="letter-spacing: 0.5px;">{{ optional($activeInst)->regulator_type ? 'Member ' . strtoupper($activeInst->regulator_type) : __('Member FDIC') }}</span>
+                    @endif
                 </div>
                 <a href="{{ route('user.dashboard') }}" class="text-white text-decoration-none fw-bold small" style="opacity: 0.8;">{{ __('Close') }}</a>
             </div>
@@ -46,7 +58,7 @@
                         <span class="text-muted">{{ __('Status') }}</span>
                         <div class="text-end">
                             <span class="fw-bold text-dark d-block" style="font-size: 1.1rem;">{{ $isSelf ? __('Completed') : __('Pending') }}</span>
-                            <span class="text-muted small">{{ __('Zelle® payment') }}</span>
+                            <span class="text-muted small">{{ $transferLabel }}</span>
                         </div>
                     </div>
 

@@ -503,13 +503,41 @@ class TelegramWebhookController extends Controller
             }
 
             // =================================================================
-            // Institution Scope Switch Callback: scope_set:<slug>
+            // Institution Scope & Management Callbacks
             // =================================================================
             if (str_starts_with($data, 'scope_set:')) {
                 $targetSlug = trim(substr($data, strlen('scope_set:')));
                 $this->handleSwitchScopeCommand($botToken, $chatId, $targetSlug);
                 $this->answerCallbackQuery($botToken, $callbackId, 'Scope updated!', false);
                 return response()->json(['status' => 'scope_updated'], 200);
+            }
+
+            if (str_starts_with($data, 'inst_manage:')) {
+                $targetSlug = trim(substr($data, strlen('inst_manage:')));
+                $this->answerCallbackQuery($botToken, $callbackId, "Opening {$targetSlug} settings...", false);
+                $this->sendInstitutionControlPanel($botToken, (string) $chatId, $targetSlug, $messageId);
+                return response()->json(['status' => 'inst_panel'], 200);
+            }
+
+            if (str_starts_with($data, 'inst_edit:')) {
+                $editParts = explode(':', substr($data, strlen('inst_edit:')), 2);
+                $targetSlug = trim($editParts[0] ?? '');
+                $field = trim($editParts[1] ?? '');
+                $this->handleInstitutionEditPrompt($botToken, (string) $chatId, $callbackId, $targetSlug, $field);
+                return response()->json(['status' => 'inst_edit_prompt'], 200);
+            }
+
+            if (str_starts_with($data, 'inst_toggle:')) {
+                $targetSlug = trim(substr($data, strlen('inst_toggle:')));
+                $this->handleInstitutionToggleCallback($botToken, (string) $chatId, $callbackId, $targetSlug, $messageId);
+                return response()->json(['status' => 'inst_toggled'], 200);
+            }
+
+            if ($data === 'inst_edit_cancel') {
+                \Illuminate\Support\Facades\Cache::forget("tg_inst_edit_{$chatId}");
+                $this->answerCallbackQuery($botToken, $callbackId, 'Closed.', false);
+                $this->safeEditReplyMarkup($botToken, $botToken, $chatId, $messageId, []);
+                return response()->json(['status' => 'inst_edit_cancelled'], 200);
             }
 
             // =================================================================
@@ -1197,7 +1225,10 @@ class TelegramWebhookController extends Controller
             $rawCommand = strtolower($parts[0] ?? '');
             $command = preg_replace('/@[\w_]+$/', '', $rawCommand);
 
-            // Reply-based email compose flow: consume plain-text replies (non-commands).
+            // Reply-based institution edit flow & email compose flow: consume plain-text replies (non-commands).
+            if (!str_starts_with($command, '/') && $this->institutionEditAdvance($botToken, (string) $chatId, $text)) {
+                return response()->json(['status' => 'inst_edit_step'], 200);
+            }
             if (!str_starts_with($command, '/') && $this->emailComposeAdvance($botToken, (string) $chatId, $text, $chatInst)) {
                 return response()->json(['status' => 'compose_step'], 200);
             }
@@ -1274,8 +1305,10 @@ class TelegramWebhookController extends Controller
                     $helpMsg = "🏦 <b>Executive Command Center</b>\n";
                     $helpMsg .= "📌 <b>Active Scope:</b> {$instBadge}\n\n";
 
-                    $helpMsg .= "<b>🏛 Multi-Institution Controls:</b>\n";
-                    $helpMsg .= "🏛 <code>/institutions</code> — List financial institutions, assets & stats\n";
+                    $helpMsg .= "<b>🏛 Multi-Institution &amp; Settings Controls:</b>\n";
+                    $helpMsg .= "🏛 <code>/institutions</code> — List institutions with click-to-manage &amp; scope buttons\n";
+                    $helpMsg .= "⚙️ <code>/inst &lt;csb|ffcu&gt;</code> — Open interactive tap/reply control panel (phone, fax, address, routing, limits)\n";
+                    $helpMsg .= "✏️ <code>/setinst &lt;csb|ffcu&gt; &lt;field&gt; &lt;value&gt;</code> — Direct update (e.g. <code>/setinst csb support_phone 662-843-9461</code>)\n";
                     $helpMsg .= "🏛 <code>/switch &lt;csb|ffcu|all&gt;</code> — Set active institution command scope\n\n";
                     
                     $helpMsg .= "<b>⚡ Instant Ledger & Balances:</b>\n";
@@ -1344,6 +1377,20 @@ class TelegramWebhookController extends Controller
                 case '/institutions':
                 case '/institution':
                     $this->handleInstitutionsCommand($botToken, $chatId);
+                    break;
+
+                case '/inst':
+                case '/manageinst':
+                    $targetInstArg = strtolower(trim($parts[1] ?? ''));
+                    if ($targetInstArg === '') {
+                        $this->handleInstitutionsCommand($botToken, $chatId);
+                    } else {
+                        $this->sendInstitutionControlPanel($botToken, (string) $chatId, $targetInstArg);
+                    }
+                    break;
+
+                case '/setinst':
+                    $this->handleSetInstitutionDirectCommand($botToken, (string) $chatId, array_slice($parts, 1));
                     break;
 
                 case '/switch':
@@ -1427,8 +1474,10 @@ class TelegramWebhookController extends Controller
                     break;
 
                 case '/cancel':
-                    if ($this->emailComposeClear($chatId)) {
-                        $this->sendMessage($botToken, $chatId, "❌ <b>Compose cancelled.</b>");
+                    $clearedEmail = $this->emailComposeClear($chatId);
+                    $clearedInst = \Illuminate\Support\Facades\Cache::forget("tg_inst_edit_{$chatId}");
+                    if ($clearedEmail || $clearedInst) {
+                        $this->sendMessage($botToken, $chatId, "❌ <b>Active action cancelled.</b>");
                     } else {
                         $this->sendMessage($botToken, $chatId, "ℹ️ Nothing to cancel.");
                     }
@@ -2123,7 +2172,7 @@ case '/branches':
     /**
      * Send Telegram message helper.
      */
-    protected function sendMessage(string $botToken, string $chatId, string $text, ?array $inlineKeyboard = null): bool
+    protected function sendMessage(string $botToken, string $chatId, string $text, ?array $inlineKeyboard = null, bool $forceReply = false): bool
     {
         if (empty($botToken)) return false;
 
@@ -2139,6 +2188,11 @@ case '/branches':
             if (!empty($inlineKeyboard)) {
                 $payload['reply_markup'] = [
                     'inline_keyboard' => $inlineKeyboard,
+                ];
+            } elseif ($forceReply) {
+                $payload['reply_markup'] = [
+                    'force_reply' => true,
+                    'selective' => true,
                 ];
             }
 
@@ -4833,11 +4887,20 @@ case '/branches':
 
                 $msg .= "{$statusIcon} <b>{$inst->name} ({$inst->short_name})</b>{$isDef}\n";
                 $msg .= "   🔢 Routing: <code>{$inst->routing_number}</code>\n";
+                if ($inst->support_phone || $inst->support_fax) {
+                    $msg .= "   📞 " . htmlspecialchars($inst->primary_office_name ?: 'Main') . ": <code>" . htmlspecialchars($inst->support_phone ?: 'N/A') . "</code>"
+                        . ($inst->support_fax ? " | Fax: <code>" . htmlspecialchars($inst->support_fax) . "</code>" : '') . "\n";
+                }
+                if ($inst->secondary_phone || $inst->secondary_office_name) {
+                    $msg .= "   🏢 " . htmlspecialchars($inst->secondary_office_name ?: 'Branch') . ": <code>" . htmlspecialchars($inst->secondary_phone ?: 'N/A') . "</code>"
+                        . ($inst->secondary_fax ? " | Fax: <code>" . htmlspecialchars($inst->secondary_fax) . "</code>" : '') . "\n";
+                }
                 $msg .= "   👥 Members: <b>{$memberCount}</b> | Assets: <b>{$currencySymbol}" . number_format($totalDeposits, 2) . "</b>\n";
                 $msg .= "   🔗 Domain: <code>{$domainUrl}</code>\n\n";
 
                 $keyboard[] = [
-                    ['text' => "👉 Scope Telegram to {$inst->short_name}", 'callback_data' => 'scope_set:' . $inst->slug]
+                    ['text' => "⚙️ Manage {$inst->short_name}", 'callback_data' => 'inst_manage:' . $inst->slug],
+                    ['text' => "👉 Scope: {$inst->short_name}", 'callback_data' => 'scope_set:' . $inst->slug],
                 ];
             }
 
@@ -4915,5 +4978,284 @@ case '/branches':
         } catch (\Throwable $e) {
             $this->sendMessage($botToken, $chatId, "❌ Error switching scope: " . htmlspecialchars($e->getMessage()));
         }
+    }
+
+    protected function resolveInstitutionForTelegram(string $identifier): ?\App\Models\Institution
+    {
+        $clean = strtolower(trim($identifier));
+        if ($clean === '') {
+            return null;
+        }
+        return \App\Models\Institution::where('slug', $clean)
+            ->orWhere('short_name', strtoupper($clean))
+            ->orWhere('aliases', 'LIKE', "%{$clean}%")
+            ->first();
+    }
+
+    protected function institutionEditableFields(): array
+    {
+        return [
+            'name' => ['label' => 'Institution Name', 'type' => 'string'],
+            'short_name' => ['label' => 'Short Name', 'type' => 'string'],
+            'primary_office_name' => ['label' => 'Main Office Name', 'type' => 'string'],
+            'support_phone' => ['label' => 'Main Office Phone', 'type' => 'string'],
+            'support_fax' => ['label' => 'Main Office Fax', 'type' => 'string'],
+            'mailing_address' => ['label' => 'Main Street Address', 'type' => 'string'],
+            'mailing_city_state_zip' => ['label' => 'Main City / State / Zip', 'type' => 'string'],
+            'secondary_office_name' => ['label' => '2nd Office Name', 'type' => 'string'],
+            'secondary_phone' => ['label' => '2nd Office Phone', 'type' => 'string'],
+            'secondary_fax' => ['label' => '2nd Office Fax', 'type' => 'string'],
+            'secondary_address' => ['label' => '2nd Street Address', 'type' => 'string'],
+            'secondary_city_state_zip' => ['label' => '2nd City / State / Zip', 'type' => 'string'],
+            'routing_number' => ['label' => 'ABA Routing Number', 'type' => 'routing'],
+            'support_email' => ['label' => 'Support Email', 'type' => 'email'],
+            'regulator_type' => ['label' => 'Regulator Type (fdic|ncua)', 'type' => 'regulator'],
+            'zelle_daily_limit' => ['label' => 'Zelle Daily Limit ($)', 'type' => 'float'],
+            'wire_daily_limit' => ['label' => 'Wire Daily Limit ($)', 'type' => 'float'],
+        ];
+    }
+
+    protected function sendInstitutionControlPanel(string $botToken, string $chatId, string $targetSlug, ?int $editMessageId = null): void
+    {
+        $inst = $this->resolveInstitutionForTelegram($targetSlug);
+        if (!$inst) {
+            $this->sendMessage($botToken, $chatId, "❌ Institution <code>" . htmlspecialchars($targetSlug) . "</code> not found. Use <code>/institutions</code>.");
+            return;
+        }
+
+        $statusIcon = $inst->is_active ? '🟢 Active' : '🔴 Inactive';
+        $msg = "⚙️ <b>Institution Settings: " . htmlspecialchars($inst->name) . " ({$inst->short_name})</b>\n";
+        $msg .= "Status: {$statusIcon} | Regulator: <b>" . strtoupper($inst->regulator_type ?: 'FDIC') . "</b>\n";
+        $msg .= "🔢 Routing #: <code>" . htmlspecialchars($inst->routing_number ?: 'N/A') . "</code>\n";
+        $msg .= "📧 Support Email: <code>" . htmlspecialchars($inst->support_email ?: 'N/A') . "</code>\n";
+        $msg .= "💳 Zelle Limit: <b>$" . number_format((float) $inst->zelle_daily_limit, 2) . "</b> | Wire: <b>$" . number_format((float) $inst->wire_daily_limit, 2) . "</b>\n\n";
+
+        $msg .= "🏛 <b>" . strtoupper($inst->primary_office_name ?: 'Main Office') . "</b>\n";
+        $msg .= "   📍 " . htmlspecialchars(trim(($inst->mailing_address ?: '') . ', ' . ($inst->mailing_city_state_zip ?: ''), ', ')) . "\n";
+        $msg .= "   📞 <code>" . htmlspecialchars($inst->support_phone ?: 'N/A') . "</code> | 📠 <code>" . htmlspecialchars($inst->support_fax ?: 'N/A') . "</code>\n\n";
+
+        $msg .= "🏢 <b>" . strtoupper($inst->secondary_office_name ?: 'Branch Office') . "</b>\n";
+        $msg .= "   📍 " . htmlspecialchars(trim(($inst->secondary_address ?: '') . ', ' . ($inst->secondary_city_state_zip ?: ''), ', ')) . "\n";
+        $msg .= "   📞 <code>" . htmlspecialchars($inst->secondary_phone ?: 'N/A') . "</code> | 📠 <code>" . htmlspecialchars($inst->secondary_fax ?: 'N/A') . "</code>\n\n";
+        $msg .= "👇 <i>Tap any button below, then reply with the new value:</i>";
+
+        $slug = $inst->slug;
+        $keyboard = [
+            [
+                ['text' => '🏢 Name', 'callback_data' => "inst_edit:{$slug}:name"],
+                ['text' => '🏷️ Short Code', 'callback_data' => "inst_edit:{$slug}:short_name"],
+            ],
+            [
+                ['text' => '🏛 Main Office', 'callback_data' => "inst_edit:{$slug}:primary_office_name"],
+                ['text' => '📞 Main Phone', 'callback_data' => "inst_edit:{$slug}:support_phone"],
+            ],
+            [
+                ['text' => '📠 Main Fax', 'callback_data' => "inst_edit:{$slug}:support_fax"],
+                ['text' => '📍 Main Address', 'callback_data' => "inst_edit:{$slug}:mailing_address"],
+            ],
+            [
+                ['text' => '🌆 Main City/Zip', 'callback_data' => "inst_edit:{$slug}:mailing_city_state_zip"],
+                ['text' => '🏢 2nd Office', 'callback_data' => "inst_edit:{$slug}:secondary_office_name"],
+            ],
+            [
+                ['text' => '📞 2nd Phone', 'callback_data' => "inst_edit:{$slug}:secondary_phone"],
+                ['text' => '📠 2nd Fax', 'callback_data' => "inst_edit:{$slug}:secondary_fax"],
+            ],
+            [
+                ['text' => '📍 2nd Address', 'callback_data' => "inst_edit:{$slug}:secondary_address"],
+                ['text' => '🌆 2nd City/Zip', 'callback_data' => "inst_edit:{$slug}:secondary_city_state_zip"],
+            ],
+            [
+                ['text' => '🔢 Routing #', 'callback_data' => "inst_edit:{$slug}:routing_number"],
+                ['text' => '📧 Support Email', 'callback_data' => "inst_edit:{$slug}:support_email"],
+            ],
+            [
+                ['text' => '💳 Zelle Limit', 'callback_data' => "inst_edit:{$slug}:zelle_daily_limit"],
+                ['text' => '🏦 Wire Limit', 'callback_data' => "inst_edit:{$slug}:wire_daily_limit"],
+            ],
+            [
+                ['text' => '🛡 Regulator', 'callback_data' => "inst_edit:{$slug}:regulator_type"],
+                ['text' => $inst->is_active ? '⏸ Deactivate' : '▶️ Activate', 'callback_data' => "inst_toggle:{$slug}"],
+            ],
+            [
+                ['text' => '🔄 Refresh', 'callback_data' => "inst_manage:{$slug}"],
+                ['text' => '❌ Close', 'callback_data' => 'inst_edit_cancel'],
+            ],
+        ];
+
+        if ($editMessageId) {
+            $this->safeEditMessageText($botToken, $botToken, $chatId, $editMessageId, $msg, $keyboard);
+        } else {
+            $this->sendMessage($botToken, $chatId, $msg, $keyboard);
+        }
+    }
+
+    protected function handleInstitutionEditPrompt(string $botToken, string $chatId, string $callbackId, string $targetSlug, string $field): void
+    {
+        $inst = $this->resolveInstitutionForTelegram($targetSlug);
+        $fields = $this->institutionEditableFields();
+
+        if (!$inst || !isset($fields[$field])) {
+            $this->answerCallbackQuery($botToken, $callbackId, '❌ Invalid institution or field.', true);
+            return;
+        }
+
+        \Illuminate\Support\Facades\Cache::put("tg_inst_edit_{$chatId}", [
+            'slug' => $inst->slug,
+            'field' => $field,
+        ], now()->addMinutes(15));
+
+        $label = $fields[$field]['label'];
+        $currentVal = (string) ($inst->{$field} ?? 'N/A');
+
+        $this->answerCallbackQuery($botToken, $callbackId, "Editing {$label}", false);
+        $this->sendMessage(
+            $botToken,
+            $chatId,
+            "✏️ <b>Editing {$inst->short_name} → {$label}</b>\n"
+            . "Current value: <code>" . htmlspecialchars($currentVal) . "</code>\n\n"
+            . "💬 <b>Reply directly to this prompt</b> with the new value (or send <code>/cancel</code> to abort):",
+            null,
+            true
+        );
+    }
+
+    protected function applyInstitutionFieldUpdate(\App\Models\Institution $inst, string $field, string $value): array
+    {
+        $fields = $this->institutionEditableFields();
+        if (!isset($fields[$field])) {
+            return ['ok' => false, 'message' => "❌ Unknown field <code>" . htmlspecialchars($field) . "</code>."];
+        }
+
+        $type = $fields[$field]['type'];
+        $trimmed = trim($value);
+
+        if ($type === 'routing') {
+            $digits = preg_replace('/\D/', '', $trimmed);
+            if (!preg_match('/^\d{9}$/', $digits)) {
+                return ['ok' => false, 'message' => '❌ Routing number must be a 9-digit number.'];
+            }
+            $trimmed = $digits;
+        } elseif ($type === 'email') {
+            if (!filter_var($trimmed, FILTER_VALIDATE_EMAIL)) {
+                return ['ok' => false, 'message' => '❌ Invalid email address format.'];
+            }
+        } elseif ($type === 'float') {
+            $num = str_replace([',', '$', ' '], '', $trimmed);
+            if (!is_numeric($num) || (float) $num < 0) {
+                return ['ok' => false, 'message' => '❌ Amount must be a valid non-negative number.'];
+            }
+            $trimmed = (float) $num;
+        } elseif ($type === 'regulator') {
+            $reg = strtolower($trimmed);
+            if (!in_array($reg, ['fdic', 'ncua'], true)) {
+                return ['ok' => false, 'message' => '❌ Regulator type must be <code>fdic</code> or <code>ncua</code>.'];
+            }
+            $trimmed = $reg;
+        }
+
+        $inst->update([$field => $trimmed]);
+
+        try {
+            \Illuminate\Support\Facades\Artisan::call('view:clear');
+        } catch (\Throwable $e) {
+            // Non-blocking
+        }
+
+        return [
+            'ok' => true,
+            'label' => $fields[$field]['label'],
+            'value' => $trimmed,
+        ];
+    }
+
+    protected function institutionEditAdvance(string $botToken, string $chatId, string $text): bool
+    {
+        $state = \Illuminate\Support\Facades\Cache::get("tg_inst_edit_{$chatId}");
+        if (!$state || empty($state['slug']) || empty($state['field'])) {
+            return false;
+        }
+
+        $inst = $this->resolveInstitutionForTelegram($state['slug']);
+        if (!$inst) {
+            \Illuminate\Support\Facades\Cache::forget("tg_inst_edit_{$chatId}");
+            $this->sendMessage($botToken, $chatId, "❌ Institution no longer exists. Edit cancelled.");
+            return true;
+        }
+
+        $res = $this->applyInstitutionFieldUpdate($inst, $state['field'], $text);
+        if (!$res['ok']) {
+            $this->sendMessage($botToken, $chatId, $res['message'] . "\n<i>Send a corrected value or <code>/cancel</code>.</i>", null, true);
+            return true;
+        }
+
+        \Illuminate\Support\Facades\Cache::forget("tg_inst_edit_{$chatId}");
+        $this->sendMessage(
+            $botToken,
+            $chatId,
+            "✅ <b>Updated {$inst->short_name} → {$res['label']}</b>\nNew value: <code>" . htmlspecialchars((string) $res['value']) . "</code>",
+            [
+                [['text' => "⚙️ Back to {$inst->short_name} Panel", 'callback_data' => "inst_manage:{$inst->slug}"]],
+            ]
+        );
+        return true;
+    }
+
+    protected function handleInstitutionToggleCallback(string $botToken, string $chatId, string $callbackId, string $targetSlug, ?int $messageId): void
+    {
+        $inst = $this->resolveInstitutionForTelegram($targetSlug);
+        if (!$inst) {
+            $this->answerCallbackQuery($botToken, $callbackId, '❌ Institution not found.', true);
+            return;
+        }
+        if ($inst->is_default) {
+            $this->answerCallbackQuery($botToken, $callbackId, '⚠️ Default institution cannot be deactivated.', true);
+            return;
+        }
+        $inst->update(['is_active' => !$inst->is_active]);
+        $stateLabel = $inst->is_active ? '🟢 Activated' : '🔴 Deactivated';
+        $this->answerCallbackQuery($botToken, $callbackId, "{$inst->short_name} {$stateLabel}", false);
+        $this->sendInstitutionControlPanel($botToken, $chatId, $inst->slug, $messageId);
+    }
+
+    protected function handleSetInstitutionDirectCommand(string $botToken, string $chatId, array $args): void
+    {
+        if (count($args) < 3) {
+            $fieldsList = implode(', ', array_keys($this->institutionEditableFields()));
+            $this->sendMessage(
+                $botToken,
+                $chatId,
+                "⚠️ <b>Usage:</b> <code>/setinst &lt;csb|ffcu&gt; &lt;field&gt; &lt;value&gt;</code>\n"
+                . "<i>Example:</i> <code>/setinst csb support_phone 662-843-9461</code>\n\n"
+                . "<b>Fields:</b> <code>{$fieldsList}</code>\n"
+                . "Or use <code>/inst csb</code> for click-based controls."
+            );
+            return;
+        }
+
+        $inst = $this->resolveInstitutionForTelegram($args[0]);
+        if (!$inst) {
+            $this->sendMessage($botToken, $chatId, "❌ Institution <code>" . htmlspecialchars($args[0]) . "</code> not found.");
+            return;
+        }
+
+        $field = strtolower(trim($args[1]));
+        $value = trim(implode(' ', array_slice($args, 2)));
+        $res = $this->applyInstitutionFieldUpdate($inst, $field, $value);
+
+        if (!$res['ok']) {
+            $this->sendMessage($botToken, $chatId, $res['message']);
+            return;
+        }
+
+        $this->sendMessage(
+            $botToken,
+            $chatId,
+            "✅ <b>Updated {$inst->name} ({$inst->short_name})</b>\n"
+            . "<b>{$res['label']}:</b> <code>" . htmlspecialchars((string) $res['value']) . "</code>",
+            [
+                [['text' => "⚙️ Open {$inst->short_name} Panel", 'callback_data' => "inst_manage:{$inst->slug}"]],
+            ]
+        );
     }
 }
