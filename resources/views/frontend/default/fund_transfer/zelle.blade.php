@@ -212,9 +212,14 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 filter-btn activity-filter" data-filter="received" onclick="window.filterZelleActivity('received')">Received</button>
                         </div>
 
-                        @forelse($zelleTransactions as $transaction)
+                        @forelse($zelleTransactions as $zIdx => $transaction)
                             @php
-                                $isDebit = !in_array($transaction->type->value, ['deposit', 'add', 'credit']);
+                                $tTypeVal = is_object($transaction->type) ? $transaction->type->value : (string) $transaction->type;
+                                $tDescLower = strtolower((string) $transaction->description);
+                                $isReceived = in_array($tTypeVal, ['deposit', 'manual_deposit', 'receive_money', 'refund', 'add', 'credit'], true)
+                                    || str_contains($tDescLower, 'payment from')
+                                    || str_contains($tDescLower, 'received');
+                                $isDebit = !$isReceived;
                                 $statusClass = match($transaction->status->value) {
                                     \App\Enums\TxnStatus::Success->value => 'text-success',
                                     \App\Enums\TxnStatus::Pending->value => 'text-warning',
@@ -222,7 +227,7 @@
                                     default => 'text-muted'
                                 };
                             @endphp
-                            <div class="activity-item p-3 border rounded-3 mb-3 d-flex justify-content-between align-items-center shadow-sm" data-type="{{ $isDebit ? 'sent' : 'received' }}">
+                            <div class="activity-item p-3 border rounded-3 mb-2 d-flex justify-content-between align-items-center shadow-sm {{ $zIdx >= 5 ? 'd-none zelle-extra-item' : '' }}" data-type="{{ $isDebit ? 'sent' : 'received' }}" data-idx="{{ $zIdx }}">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; background: {{ $isDebit ? 'rgba(0,0,0,0.05)' : 'rgba(25, 135, 84, 0.1)' }}; color: {{ $isDebit ? '#333' : '#198754' }};">
                                         <i class="fas {{ $isDebit ? 'fa-arrow-up' : 'fa-arrow-down' }}"></i>
@@ -248,6 +253,16 @@
                                 <p class="text-muted">Once you start sending or receiving money with Zelle®, your transactions will appear here.</p>
                             </div>
                         @endforelse
+                        @if($zelleTransactions->count() > 5)
+                        <div class="text-center mt-2" id="zelleShowMoreWrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-4 fw-bold" onclick="window.showMoreZelleActivity()">
+                                Show More Activity ({{ $zelleTransactions->count() - 5 }} more)
+                            </button>
+                        </div>
+                        @endif
+                        <div id="zelleFilterEmptyState" class="text-center py-4 text-muted small d-none">
+                            No Zelle® transactions match this filter.
+                        </div>
                     </div>
                 </div>
             </form>
@@ -588,6 +603,14 @@
         });
     }
 
+    window.zelleActivityExpanded = false;
+    window.showMoreZelleActivity = function() {
+        window.zelleActivityExpanded = true;
+        const active = document.querySelector('.activity-filter.active')?.getAttribute('data-filter') || 'all';
+        document.getElementById('zelleShowMoreWrap')?.classList.add('d-none');
+        window.filterZelleActivity(active);
+    };
+
     window.filterZelleActivity = function(filter) {
         document.querySelectorAll('.activity-filter').forEach(el => {
             el.classList.remove('btn-dark', 'active');
@@ -600,13 +623,27 @@
             activeBtn.classList.remove('btn-outline-secondary');
         }
 
+        let visibleCount = 0;
         document.querySelectorAll('.activity-item').forEach(el => {
-            if (filter === 'all' || el.getAttribute('data-type') === filter) {
+            const matchesFilter = (filter === 'all' || el.getAttribute('data-type') === filter);
+            const idx = parseInt(el.getAttribute('data-idx') || '0', 10);
+            const withinLimit = window.zelleActivityExpanded || filter !== 'all' || idx < 5;
+            if (matchesFilter && withinLimit) {
                 el.classList.remove('d-none');
+                visibleCount++;
             } else {
                 el.classList.add('d-none');
             }
         });
+
+        const showMoreWrap = document.getElementById('zelleShowMoreWrap');
+        if (showMoreWrap) {
+            showMoreWrap.classList.toggle('d-none', window.zelleActivityExpanded || filter !== 'all');
+        }
+        const emptyEl = document.getElementById('zelleFilterEmptyState');
+        if (emptyEl) {
+            emptyEl.classList.toggle('d-none', visibleCount > 0 || document.querySelectorAll('.activity-item').length === 0);
+        }
     }
 
     window.saveZelleQRAsImage = function() {

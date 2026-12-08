@@ -726,8 +726,8 @@ class FundTransferController extends Controller
             return redirect()->back()->withInput();
         }
 
-        // Account Restriction Check
-        $walletType = $request->wallet_type;
+        // Account Restriction Check (support both 'savings' and 'primary_savings' aliases)
+        $walletType = ($request->wallet_type === 'primary_savings') ? 'savings' : $request->wallet_type;
         $restrictionKey = ($walletType === 'default') ? 'checking' : $walletType;
         if ($user->isRestricted($restrictionKey)) {
              $errMsg = __('This account is currently restricted from performing transfers. Please contact support.');

@@ -62,11 +62,11 @@ html, body {
     }
 
     .layout .header .nav-wrap .nav-left {
-        gap: 4px !important;
+        gap: 6px !important;
         margin-left: 0 !important;
         min-width: 0 !important;
         flex: 1 1 auto !important;
-        overflow: hidden;
+        overflow: visible !important;
     }
 
     .layout .header .nav-wrap .nav-left .sidebar-toggle {
@@ -76,7 +76,9 @@ html, body {
 
     .layout .header .institution-scope-switcher {
         min-width: 0;
-        flex: 1 1 auto;
+        flex: 0 1 auto;
+        max-width: calc(100vw - 155px);
+        position: relative;
     }
 
     .layout .header .institution-scope-switcher .dropdown-toggle {
@@ -84,17 +86,44 @@ html, body {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 11px !important;
-        padding: 5px 8px !important;
-        min-height: 32px !important;
+        font-size: 11.5px !important;
+        padding: 5px 10px !important;
+        min-height: 34px !important;
+        color: #0f172a !important;
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        opacity: 1 !important;
+    }
+
+    .layout .header .institution-scope-switcher .dropdown-toggle:focus,
+    .layout .header .institution-scope-switcher .dropdown-toggle:hover,
+    .layout .header .institution-scope-switcher .dropdown-toggle.show {
+        color: #0f172a !important;
+        background: #f1f5f9 !important;
+        border-color: #3b82f6 !important;
     }
 
     .layout .header .institution-scope-switcher .dropdown-toggle span {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        max-width: 110px;
+        max-width: 120px;
         display: inline-block;
+        color: #0f172a !important;
+    }
+
+    .layout .header .institution-scope-switcher .dropdown-menu {
+        position: fixed !important;
+        top: 58px !important;
+        left: 10px !important;
+        right: auto !important;
+        width: calc(100vw - 20px) !important;
+        max-width: 310px !important;
+        z-index: 2060 !important;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22) !important;
     }
 
     .layout .header .nav-wrap .nav-right {
@@ -209,12 +238,27 @@ html, body {
         max-width: 100%;
     }
 
-    .side-nav {
-        z-index: 1045 !important;
-        transition: transform 0.22s ease;
+    .layout .side-nav {
+        z-index: 1055 !important;
+        transition: width 0.22s ease, transform 0.22s ease;
         padding-bottom: calc(80px + env(safe-area-inset-bottom));
+        top: 58px !important;
+    }
+
+    .layout:not(.nav-folded) .side-nav {
+        width: 0 !important;
+        transform: translateX(-100%);
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .layout.nav-folded .side-nav {
         width: 265px !important;
         max-width: 82vw;
+        transform: translateX(0);
+        visibility: visible;
+        pointer-events: auto;
+        box-shadow: 8px 0 30px rgba(15, 23, 42, 0.35);
     }
 
     /* Constrain modals cleanly on phones */

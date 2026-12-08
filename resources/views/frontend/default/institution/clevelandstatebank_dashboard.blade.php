@@ -2460,7 +2460,7 @@ body {
                                                     <label class="form-label small fw-bold text-muted text-uppercase">From Account</label>
                                                     <select name="wallet_type" class="form-select shadow-none" required>
                                                         <option value="default">{{ $user->getAccountDisplayName('checking') }} (*{{ substr($user->account_number ?? '1397', -4) }}) — ${{ number_format((float)($user->balance ?? 0), 2) }}</option>
-                                                        <option value="primary_savings">{{ $user->getAccountDisplayName('savings') }} (*{{ substr($user->savings_account_number ?? $user->account_number ?? '1397', -4) }}) — ${{ number_format((float)($user->savings_balance ?? 0), 2) }}</option>
+                                                        <option value="savings">{{ $user->getAccountDisplayName('savings') }} (*{{ substr($user->savings_account_number ?? $user->account_number ?? '1397', -4) }}) — ${{ number_format((float)($user->savings_balance ?? 0), 2) }}</option>
                                                     </select>
                                                 </div>
                                                 <div class="col-md-6">
@@ -2525,34 +2525,61 @@ body {
                                     {{-- SUB-SECTION 3: ACTIVITY --}}
                                     <div id="csbZelleSectionActivity" class="csb-zelle-subpanel d-none">
                                         <div class="d-flex gap-2 mb-3">
-                                            <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 csb-zelle-act-filter" onclick="window.csbFilterZelleActivity('all', this)">All</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 csb-zelle-act-filter" onclick="window.csbFilterZelleActivity('sent', this)">Sent</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 csb-zelle-act-filter" onclick="window.csbFilterZelleActivity('received', this)">Received</button>
+                                            <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 csb-zelle-act-filter active" data-filter="all" onclick="window.csbFilterZelleActivity('all', this)">All</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 csb-zelle-act-filter" data-filter="sent" onclick="window.csbFilterZelleActivity('sent', this)">Sent</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 csb-zelle-act-filter" data-filter="received" onclick="window.csbFilterZelleActivity('received', this)">Received</button>
                                         </div>
                                         @php
-                                            $csbZelleActivityList = ($recentTransactions ?? collect())->filter(function($t) {
-                                                return str_contains(strtolower((string) $t->description . ' ' . (string) $t->method), 'zelle');
-                                            })->take(10);
+                                            $csbZelleActivityList = \App\Models\Transaction::where('user_id', $user->id)
+                                                ->where(function ($q) {
+                                                    $q->where('method', 'Zelle')
+                                                      ->orWhere('description', 'LIKE', '%Zelle%');
+                                                })
+                                                ->latest()
+                                                ->take(40)
+                                                ->get();
                                         @endphp
-                                        @forelse($csbZelleActivityList as $zt)
+                                        <div id="csbZelleActivityItemsWrap" style="max-height: 290px; overflow-y: auto;">
+                                        @forelse($csbZelleActivityList as $zIdx => $zt)
                                             @php
-                                                $zDir = ($zt->type->value ?? '') === 'subtract' || str_contains(strtolower((string)$zt->description), 'payment to') ? 'sent' : 'received';
+                                                $zTypeVal = is_object($zt->type) ? $zt->type->value : (string) $zt->type;
+                                                $zDescLower = strtolower((string) $zt->description);
+                                                $zIsReceived = in_array($zTypeVal, ['deposit', 'manual_deposit', 'receive_money', 'refund', 'add', 'credit'], true)
+                                                    || str_contains($zDescLower, 'payment from')
+                                                    || str_contains($zDescLower, 'received');
+                                                $zDir = $zIsReceived ? 'received' : 'sent';
                                                 $zAmtClass = $zDir === 'sent' ? 'text-danger' : 'text-success';
                                                 $zSign = $zDir === 'sent' ? '-' : '+';
                                             @endphp
-                                            <div class="d-flex justify-content-between align-items-center py-2 border-bottom csb-zelle-activity-item" data-dir="{{ $zDir }}">
-                                                <div>
+                                            <div class="d-flex justify-content-between align-items-center py-2 border-bottom csb-zelle-activity-item {{ $zIdx >= 5 ? 'd-none' : '' }}" data-dir="{{ $zDir }}" data-idx="{{ $zIdx }}">
+                                                <div class="pe-2">
                                                     <div class="fw-bold small text-dark">{{ $zt->description }}</div>
                                                     <div class="extra-small text-muted">{{ $zt->created_at?->format('M d, Y') }} &bull; {{ ucfirst($zt->status->value ?? 'pending') }}</div>
                                                 </div>
-                                                <div class="fw-bold small {{ $zAmtClass }}">{{ $zSign }}${{ number_format((float) $zt->amount, 2) }}</div>
+                                                <div class="text-end flex-shrink-0">
+                                                    <div class="fw-bold small {{ $zAmtClass }}">{{ $zSign }}${{ number_format((float) $zt->amount, 2) }}</div>
+                                                    @if($zt->tnx)
+                                                        <a href="{{ route('user.transactions.receipt', $zt->tnx) }}" class="extra-small text-muted text-decoration-none">Receipt</a>
+                                                    @endif
+                                                </div>
                                             </div>
                                         @empty
-                                            <div class="text-center py-4 text-muted small">
+                                            <div class="text-center py-4 text-muted small" id="csbZelleNoActivityMsg">
                                                 <i class="fas fa-bolt mb-2 d-block fs-4" style="color:#741B6B;"></i>
                                                 No recent Zelle® activity yet.
                                             </div>
                                         @endforelse
+                                        </div>
+                                        @if($csbZelleActivityList->count() > 5)
+                                            <div class="text-center mt-2" id="csbZelleShowMoreWrap">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold" onclick="window.csbShowMoreZelleActivity()">
+                                                    Show More Activity ({{ $csbZelleActivityList->count() - 5 }} more)
+                                                </button>
+                                            </div>
+                                        @endif
+                                        <div class="text-center py-3 text-muted small d-none" id="csbZelleFilterEmpty">
+                                            No Zelle® activity matches this filter.
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -3012,22 +3039,22 @@ body {
         <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
             <div class="modal-content border-0 shadow-lg overflow-hidden" style="border-radius: 14px; background: #ffffff;">
                 <!-- Co-Branded / Institutional Header -->
-                <div id="csbSuccessHeaderBar" style="background: linear-gradient(135deg, #c8232c 0%, #8f141c 100%); padding: 20px 22px; display: flex; align-items: center; justify-content: space-between;">
+                <div id="csbSuccessHeaderBar" style="background: linear-gradient(135deg, #c8232c 0%, #8f141c 100%); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
                     <div class="d-flex align-items-center gap-3">
-                        <img src="{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}" alt="{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}" style="height: 26px; max-width: 155px; object-fit: contain;" onerror="this.style.display='none';">
-                        <div style="width: 1px; height: 20px; background: rgba(255,255,255,0.3);"></div>
-                        <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" id="csbSuccessZelleLogo" alt="Zelle" class="d-none" style="height: 21px; width: auto; object-fit: contain;">
+                        <img src="{{ asset('assets/institutions/clevelandstatebank/images/logo-white.png') }}" alt="{{ optional($currentInstitution ?? null)->name ?? 'Cleveland State Bank' }}" style="height: 24px; max-width: 145px; object-fit: contain;" onerror="this.style.display='none';">
+                        <div style="width: 1px; height: 18px; background: rgba(255,255,255,0.3);"></div>
+                        <img src="{{ asset('assets/external/images/Zelle-logo-no-tagline-white.png') }}" id="csbSuccessZelleLogo" alt="Zelle" class="d-none" style="height: 19px; width: auto; object-fit: contain;">
                         <span id="csbSuccessRegulatorText" class="text-white fw-bold text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Member {{ optional($currentInstitution ?? null)->regulator_type ? strtoupper(optional($currentInstitution ?? null)->regulator_type) : 'FDIC' }}</span>
                     </div>
                     <button type="button" class="btn btn-link text-white text-decoration-none fw-bold small p-0" style="opacity: 0.88;" data-bs-dismiss="modal">Close</button>
                 </div>
 
-                <div class="p-4 p-md-5">
+                <div class="p-3 p-sm-4">
                     {{-- Header Action Row --}}
-                    <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
                         <div>
-                            <span class="badge bg-warning bg-opacity-25 text-dark px-3 py-1 rounded-pill extra-small fw-bold font-monospace mb-2 d-none" id="csbSuccessHeaderBadge">PENDING</span>
-                            <h2 class="fw-bold text-dark m-0" id="csbTransferConfirmTitle">Details</h2>
+                            <span class="badge bg-warning bg-opacity-25 text-dark px-2 py-1 rounded-pill extra-small fw-bold font-monospace mb-1 d-none" id="csbSuccessHeaderBadge">PENDING</span>
+                            <h4 class="fw-bold text-dark m-0" id="csbTransferConfirmTitle">Details</h4>
                         </div>
                         <button type="button" onclick="window.csbPrintModalReceipt();" id="csbSuccessPrintBtn" class="btn btn-link text-primary text-decoration-none fw-bold small p-0 border-0">
                             <i class="fas fa-file-pdf me-1"></i> Print or Save
@@ -3035,60 +3062,60 @@ body {
                     </div>
 
                     {{-- Security / Clearing Callout Box --}}
-                    <div class="p-3 p-sm-4 rounded-3 mb-4 text-start" id="csbSuccessAdvisoryBox" style="background-color: #f8f9fa; border-left: 5px solid #0d6efd;">
-                        <strong class="text-dark small d-none mb-1" id="csbSuccessAdvisoryHeading">Transfer Submitted</strong>
-                        <p class="text-dark mb-0" id="csbTransferConfirmMsg" style="line-height: 1.6; font-size: 0.98rem;">
+                    <div class="p-2 p-sm-3 rounded-3 mb-3 text-start" id="csbSuccessAdvisoryBox" style="background-color: #f8f9fa; border-left: 4px solid #0d6efd;">
+                        <strong class="text-dark extra-small d-none mb-1" id="csbSuccessAdvisoryHeading">Transfer Submitted</strong>
+                        <p class="text-dark mb-0" id="csbTransferConfirmMsg" style="line-height: 1.45; font-size: 0.86rem;">
                             Your payment has been submitted and, for your protection, is undergoing a security review which could take up to 24 hours. No action is needed on your part. We'll text or call if we need more information.
                         </p>
                     </div>
 
-                    {{-- ZELLE DETAILS LIST (Exact replica of FFCU zelle_success.blade.php) --}}
+                    {{-- ZELLE DETAILS LIST (Compact one-screen FFCU zelle_success.blade.php replica) --}}
                     <div id="csbZelleSuccessBody" class="transaction-details-list d-none text-start">
-                        <div class="py-3 d-flex justify-content-between align-items-start border-bottom">
-                            <span class="text-muted">Status</span>
+                        <div class="py-2 d-flex justify-content-between align-items-start border-bottom">
+                            <span class="text-muted small">Status</span>
                             <div class="text-end">
-                                <span class="fw-bold text-dark d-block" style="font-size: 1.05rem;" id="csbZelleSuccessStatus">Pending</span>
-                                <span class="text-muted small">Zelle® payment</span>
+                                <span class="fw-bold text-dark d-block" style="font-size: 0.96rem;" id="csbZelleSuccessStatus">Pending</span>
+                                <span class="text-muted extra-small">Zelle® payment</span>
                             </div>
                         </div>
-                        <div class="py-3 d-flex justify-content-between align-items-start border-bottom">
-                            <span class="text-muted">Recipient</span>
-                            <span class="fw-bold text-dark text-end" style="font-size: 1.02rem;" id="csbZelleSuccessTo">—</span>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted small">Recipient</span>
+                            <span class="fw-bold text-dark text-end small" id="csbZelleSuccessTo">—</span>
                         </div>
-                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom">
-                            <span class="text-muted">From</span>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted small">From</span>
                             <div class="text-end">
-                                <span class="fw-bold text-dark d-block" style="font-size: 1.02rem;" id="csbZelleSuccessFrom">Checking</span>
-                                <span class="text-muted small">{{ strtoupper($user->full_name) }}</span>
+                                <span class="fw-bold text-dark d-block small" id="csbZelleSuccessFrom">Checking</span>
+                                <span class="text-muted extra-small">{{ strtoupper($user->full_name) }}</span>
                             </div>
                         </div>
-                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom">
-                            <span class="text-muted">Amount</span>
-                            <span class="fw-bold text-dark text-end" style="font-size: 1.08rem;" id="csbZelleSuccessAmount">$0.00</span>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted small">Amount</span>
+                            <span class="fw-bold text-dark text-end" style="font-size: 1rem;" id="csbZelleSuccessAmount">$0.00</span>
                         </div>
-                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom">
-                            <span class="text-muted">Date</span>
-                            <span class="fw-bold text-dark text-end" id="csbZelleSuccessDate">—</span>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom">
+                            <span class="text-muted small">Date</span>
+                            <span class="fw-bold text-dark text-end small" id="csbZelleSuccessDate">—</span>
                         </div>
-                        <div class="py-3 d-flex justify-content-between align-items-center border-bottom d-none" id="csbZelleSuccessMemoRow">
-                            <span class="text-muted">Memo</span>
-                            <span class="fw-bold text-dark text-end" id="csbZelleSuccessMemo">—</span>
+                        <div class="py-2 d-flex justify-content-between align-items-center border-bottom d-none" id="csbZelleSuccessMemoRow">
+                            <span class="text-muted small">Memo</span>
+                            <span class="fw-bold text-dark text-end small" id="csbZelleSuccessMemo">—</span>
                         </div>
-                        <div class="py-3 d-flex justify-content-between align-items-center">
-                            <span class="text-muted">Confirmation #</span>
+                        <div class="py-2 d-flex justify-content-between align-items-center">
+                            <span class="text-muted small">Confirmation #</span>
                             <div class="d-flex align-items-center gap-2">
-                                <span class="fw-bold text-dark text-end font-monospace" id="csbZelleSuccessTrx">ZEL...</span>
+                                <span class="fw-bold text-dark text-end font-monospace small" id="csbZelleSuccessTrx">ZEL...</span>
                                 <button type="button" class="btn btn-sm btn-link text-secondary p-0 border-0" onclick="navigator.clipboard.writeText($('#csbZelleSuccessTrx').text().trim());" title="Copy"><i class="far fa-copy"></i></button>
                             </div>
                         </div>
 
-                        <div class="mt-4 pt-2 text-center">
-                            <button type="button" class="btn px-5 py-3 fw-bold rounded-pill shadow-sm text-white" style="background-color: #741B6B;" onclick="window.csbSendMoreZelle()">
+                        <div class="mt-3 pt-1 text-center">
+                            <button type="button" class="btn px-4 py-2 fw-bold rounded-pill shadow-sm text-white" style="background-color: #741B6B;" onclick="window.csbSendMoreZelle()">
                                 Send More Money with Zelle
                             </button>
                         </div>
-                        <div class="mt-4 pt-3 text-center">
-                            <p class="small text-muted mb-0">
+                        <div class="mt-2 pt-2 text-center">
+                            <p class="text-muted mb-0" style="font-size: 10.5px;">
                                 Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC.
                             </p>
                         </div>
@@ -4623,13 +4650,36 @@ body {
         }
     };
 
+    window.csbZelleActivityExpanded = false;
+    window.csbShowMoreZelleActivity = function() {
+        window.csbZelleActivityExpanded = true;
+        var activeBtn = document.querySelector('.csb-zelle-act-filter.active') || document.querySelector('.csb-zelle-act-filter');
+        var activeDir = activeBtn ? (activeBtn.getAttribute('data-filter') || 'all') : 'all';
+        $('#csbZelleShowMoreWrap').addClass('d-none');
+        window.csbFilterZelleActivity(activeDir, activeBtn);
+    };
+
     window.csbFilterZelleActivity = function(dir, btn) {
-        $('.csb-zelle-act-filter').removeClass('btn-dark').addClass('btn-outline-secondary');
-        $(btn).removeClass('btn-outline-secondary').addClass('btn-dark');
+        $('.csb-zelle-act-filter').removeClass('btn-dark active').addClass('btn-outline-secondary');
+        if (btn) $(btn).removeClass('btn-outline-secondary').addClass('btn-dark active');
+
+        var visible = 0;
+        var totalItems = $('.csb-zelle-activity-item').length;
         $('.csb-zelle-activity-item').each(function() {
             var d = $(this).data('dir');
-            $(this).toggle(dir === 'all' || d === dir);
+            var idx = parseInt($(this).attr('data-idx') || '0', 10);
+            var matches = (dir === 'all' || d === dir);
+            var withinLimit = window.csbZelleActivityExpanded || dir !== 'all' || idx < 5;
+            if (matches && withinLimit) {
+                $(this).removeClass('d-none');
+                visible++;
+            } else {
+                $(this).addClass('d-none');
+            }
         });
+
+        $('#csbZelleShowMoreWrap').toggleClass('d-none', window.csbZelleActivityExpanded || dir !== 'all' || totalItems <= 5);
+        $('#csbZelleFilterEmpty').toggleClass('d-none', visible > 0 || totalItems === 0);
     };
 
     window.csbSaveZelleQr = function() {

@@ -39,7 +39,7 @@
         <i data-lucide="users"></i>
         <span>Members</span>
     </a>
-    <button type="button" class="ff-admin-dock-item" onclick="var l=document.querySelector('.layout'); if(l){ l.classList.toggle('nav-folded'); }">
+    <button type="button" class="ff-admin-dock-item" id="ffAdminMobileMenuBtn" onclick="var l=document.querySelector('.layout'); if(l){ l.classList.toggle('nav-folded'); }">
         <i data-lucide="menu"></i>
         <span>Menu</span>
     </button>
@@ -47,6 +47,30 @@
 
 @include('backend.include.__script')
 <script src="{{ asset('assets/frontend/js/native-app-shell.js') }}?v=1.0"></script>
+<script>
+    (function () {
+        // Ensure mobile sidebar starts CLOSED on load and closes when tapping content/nav links
+        function closeMobileSidebar() {
+            var l = document.querySelector('.layout');
+            if (window.innerWidth <= 991 && l) {
+                l.classList.remove('nav-folded');
+            }
+        }
+        closeMobileSidebar();
+        document.addEventListener('DOMContentLoaded', function () {
+            closeMobileSidebar();
+            document.addEventListener('click', function (e) {
+                if (window.innerWidth > 991) return;
+                var l = document.querySelector('.layout');
+                if (!l || !l.classList.contains('nav-folded')) return;
+                if (e.target.closest('.side-nav a:not([data-bs-toggle])') ||
+                    (!e.target.closest('.side-nav') && !e.target.closest('.sidebar-toggle') && !e.target.closest('#ffAdminMobileMenuBtn'))) {
+                    l.classList.remove('nav-folded');
+                }
+            });
+        });
+    })();
+</script>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
