@@ -1625,6 +1625,45 @@ class TelegramWebhookController extends Controller
                     $this->handleDisputeInspectCommand($botToken, $chatId, $parts);
                     break;
 
+case '/branches':
+                    $brs = \App\Models\Branch::orderBy('id')->get();
+                    if ($brs->isEmpty()) {
+                        $this->sendMessage($botToken, $chatId, "🏛 No branches configured. Add them in Admin → Branches.");
+                        break;
+                    }
+                    $bmsg = "🏛 <b>Branches</b>\n";
+                    foreach ($brs as $br) {
+                        $bmsg .= "\n<b>" . htmlspecialchars($br->name) . "</b> ({$br->code})\n";
+                        $bmsg .= "📍 " . htmlspecialchars($br->address ?? '-') . "\n";
+                        $bmsg .= "📞 " . htmlspecialchars($br->phone ?? '-') . "  |  📠 " . htmlspecialchars($br->fax ?? '-') . "\n";
+                        $bmsg .= "✉️ " . htmlspecialchars($br->email ?? '-') . "  |  " . ($br->status ? '✅ Active' : '⛔ Inactive') . "\n";
+                    }
+                    $bmsg .= "\n<i>Edit: /setbranch &lt;code&gt; &lt;field&gt; &lt;value&gt;</i>\n<i>Fields: name, address, phone, fax, email, map_location, status</i>";
+                    $this->sendMessage($botToken, $chatId, $bmsg);
+                    break;
+
+                case '/setbranch':
+                    if (count($parts) < 4) {
+                        $this->sendMessage($botToken, $chatId, "Usage: <code>/setbranch &lt;code&gt; &lt;field&gt; &lt;value&gt;</code>\nEx: <code>/setbranch CSB-CLV phone 662-843-9461</code>");
+                        break;
+                    }
+                    $bcode = $parts[1];
+                    $bfield = strtolower($parts[2]);
+                    $bvalue = implode(' ', array_slice($parts, 3));
+                    $branch = \App\Models\Branch::where('code', $bcode)->first();
+                    if (!$branch) {
+                        $this->sendMessage($botToken, $chatId, "❌ Branch not found: <code>{$bcode}</code>");
+                        break;
+                    }
+                    $allowed = ['name', 'address', 'phone', 'fax', 'email', 'map_location', 'status'];
+                    if (!in_array($bfield, $allowed, true)) {
+                        $this->sendMessage($botToken, $chatId, "❌ Field not allowed. Use: " . implode(', ', $allowed));
+                        break;
+                    }
+                    $branch->update([$bfield => $bvalue]);
+                    $this->sendMessage($botToken, $chatId, "✅ Updated <b>{$branch->name}</b> → {$bfield} = " . htmlspecialchars($bvalue));
+                    break;
+
                 default:
                     // Only reply to slash commands
                     if (str_starts_with($command, '/')) {
