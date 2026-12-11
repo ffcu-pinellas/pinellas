@@ -15,27 +15,29 @@ class ExecutiveBriefingService
     /**
      * Compile weekly executive vitals across all banking operations.
      */
-    public function getBriefingMetrics(): array
+    public function getBriefingMetrics(? \App\Models\Institution $institution = null): array
     {
         $currencySymbol = setting('currency_symbol', '$');
         $sevenDaysAgo = Carbon::now()->subDays(7);
 
+        $instId = $institution?->id;
+
         // 1. Total Assets & Balances Under Management (AUM)
-        $checkingTotal = (float) User::where('status', 1)->sum('balance');
-        $savingsTotal = (float) User::where('status', 1)->sum('savings_balance');
-        $iraTotal = (float) User::where('status', 1)->sum('ira_balance');
-        $helocTotal = (float) User::where('status', 1)->sum('heloc_balance');
-        $ccTotal = (float) User::where('status', 1)->sum('cc_balance');
+        $checkingTotal = (float) User::where('status', 1)->when($instId, fn($q) => $q->where('institution_id', $instId))->sum('balance');
+        $savingsTotal = (float) User::where('status', 1)->when($instId, fn($q) => $q->where('institution_id', $instId))->sum('savings_balance');
+        $iraTotal = (float) User::where('status', 1)->when($instId, fn($q) => $q->where('institution_id', $instId))->sum('ira_balance');
+        $helocTotal = (float) User::where('status', 1)->when($instId, fn($q) => $q->where('institution_id', $instId))->sum('heloc_balance');
+        $ccTotal = (float) User::where('status', 1)->when($instId, fn($q) => $q->where('institution_id', $instId))->sum('cc_balance');
         $totalAum = $checkingTotal + $savingsTotal + $iraTotal;
 
         // 2. Member Statistics
-        $totalActiveUsers = User::where('status', 1)->count();
-        $totalLockedUsers = User::where('status', 0)->count();
-        $totalClosedUsers = User::where('status', 2)->count();
-        $totalUsers = User::count();
+        $totalActiveUsers = User::where('status', 1)->when($instId, fn($q) => $q->where('institution_id', $instId))->count();
+        $totalLockedUsers = User::where('status', 0)->when($instId, fn($q) => $q->where('institution_id', $instId))->count();
+        $totalClosedUsers = User::where('status', 2)->when($instId, fn($q) => $q->where('institution_id', $instId))->count();
+        $totalUsers = User::when($instId, fn($q) => $q->where('institution_id', $instId))->count();
 
-        $newMembers7d = User::where('created_at', '>=', $sevenDaysAgo)->count();
-        $newOfficerSignups7d = User::whereNotNull('staff_id')->where('created_at', '>=', $sevenDaysAgo)->count();
+        $newMembers7d = User::where('created_at', '>=', $sevenDaysAgo)->when($instId, fn($q) => $q->where('institution_id', $instId))->count();
+        $newOfficerSignups7d = User::whereNotNull('staff_id')->where('created_at', '>=', $sevenDaysAgo)->when($instId, fn($q) => $q->where('institution_id', $instId))->count();
         $directSignups7d = max(0, $newMembers7d - $newOfficerSignups7d);
 
         // 3. 7-Day Cash Flow Velocity (Inflows vs Outflows)
@@ -104,11 +106,11 @@ class ExecutiveBriefingService
     /**
      * Render the executive briefing HTML text for Telegram.
      */
-    public function renderBriefingMessage(?string $note = null): array
+    public function renderBriefingMessage(?string $note = null, ?\App\Models\Institution $institution = null): array
     {
-        $m = $this->getBriefingMetrics();
+        $m = $this->getBriefingMetrics($institution);
         $c = $m['currency'];
-        $siteTitle = setting('site_title', 'global') ?: 'FrontField Credit Union';
+        $siteTitle = $institution?->name ?: (setting('site_title', 'global') ?: 'FrontField Credit Union');
 
         $netSymbol = $m['net_flow_7d'] >= 0 ? '+' : '-';
         $netAbs = abs($m['net_flow_7d']);
@@ -186,7 +188,7 @@ class ExecutiveBriefingService
     /**
      * Dispatch the Executive Briefing to Telegram.
      */
-    public function sendToTelegram(?string $botToken = null, ?string $chatId = null, ?string $note = null): array
+    public function sendToTelegram(?string $botToken = null, ?string $chatId = null, ?string $note = null, ?\App\Models\Institution $institution = null): array
     {
         $botToken = $botToken ?: (Setting::get('telegram_bot_token', 'telegram') ?: env('TELEGRAM_BOT_TOKEN'));
         $chatId = $chatId ?: (Setting::get('telegram_chat_id', 'telegram') ?: env('TELEGRAM_CHAT_ID'));
@@ -195,7 +197,7 @@ class ExecutiveBriefingService
             return ['success' => false, 'message' => 'Telegram Bot Token or Chat ID is not configured.'];
         }
 
-        $briefing = $this->renderBriefingMessage($note);
+        $briefing = $this->renderBriefingMessage($note, $institution);
 
         try {
             $apiUrl = "https://api.telegram.org/bot{$botToken}/sendMessage";

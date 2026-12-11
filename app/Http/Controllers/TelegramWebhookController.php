@@ -1575,7 +1575,7 @@ class TelegramWebhookController extends Controller
                 case '/health':
                 case '/system':
                 case '/vitals':
-                    $this->handleHealthCommand($botToken, $chatId);
+                    $this->handleHealthCommand($botToken, $chatId, $this->resolveChatInstitution($chatId));
                     break;
 
                 case '/search':
@@ -1658,7 +1658,8 @@ class TelegramWebhookController extends Controller
                 case '/digest':
                     try {
                         $briefingService = new \App\Services\ExecutiveBriefingService();
-                        $briefing = $briefingService->renderBriefingMessage('Requested on-demand via Telegram');
+                        $chatInst = $this->resolveChatInstitution($chatId);
+                        $briefing = $briefingService->renderBriefingMessage('Requested on-demand via Telegram', $chatInst);
                         $this->sendMessage($botToken, $chatId, $briefing['text'], $briefing['keyboard']);
                     } catch (\Throwable $e) {
                         $this->sendMessage($botToken, $chatId, "❌ Failed to generate briefing: " . $e->getMessage());
@@ -3336,7 +3337,7 @@ case '/branches':
     /**
      * Handle /health or /system command: report live server vitals.
      */
-    protected function handleHealthCommand(string $botToken, string $chatId): void
+    protected function handleHealthCommand(string $botToken, string $chatId, ?\App\Models\Institution $institution = null): void
     {
         $phpVersion = PHP_VERSION;
         $laravelVersion = app()->version();
@@ -3362,13 +3363,15 @@ case '/branches':
             ? round($diskFree / (1024 * 1024 * 1024), 2) . ' GB free / ' . round($diskTotal / (1024 * 1024 * 1024), 2) . ' GB'
             : 'Available';
 
-        // Business vitals
-        $totalUsers = User::count();
-        $activeUsers = User::where('status', 1)->count();
-        $pendingTxns = Transaction::where('status', TxnStatus::Pending)->count();
-        $dividendEngine = Setting::get('savings_dividend_apy', 'dividend') ? '🟢 ACTIVE' : '⚪ OFF';
+        // Business vitals (scoped to institution when provided)
+        $instId = $institution?->id;
+        $totalUsers = \App\Models\User::when($instId, fn($q) => $q->where('institution_id', $instId))->count();
+        $activeUsers = \App\Models\User::where('status', 1)->when($instId, fn($q) => $q->where('institution_id', $instId))->count();
+        $pendingTxns = \App\Models\Transaction::where('status', \App\Enums\TxnStatus::Pending)->when($instId, fn($q) => $q->whereHas('user', fn($u) => $u->where('institution_id', $instId)))->count();
+        $dividendEngine = \App\Models\Setting::get('savings_dividend_apy', 'dividend') ? '🟢 ACTIVE' : '⚪ OFF';
 
-        $msg = "🖥️ <b>FrontField Credit Union — Server & System Vitals</b>\n\n";
+        $title = $institution?->name ?: 'FrontField Credit Union';
+        $msg = "🖥️ <b>{$title} — Server & System Vitals</b>\n\n";
         $msg .= "⚙️ <b>PHP Version:</b> <code>{$phpVersion}</code>\n";
         $msg .= "🚀 <b>Laravel:</b> <code>v{$laravelVersion}</code>\n";
         $msg .= "🕒 <b>Server Time:</b> <code>{$serverTime}</code>\n";
