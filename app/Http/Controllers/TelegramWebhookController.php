@@ -4064,7 +4064,18 @@ case '/newuser':
                 $k = strtolower(trim($text));
                 if (!isset($map[$k])) { $this->sendMessage($botToken, $chatId, "❌ Reply <code>csb</code> or <code>ffcu</code> (or tap a button)."); return true; }
                 $d['institution_slug'] = $map[$k]; $state['d'] = $d;
-                return $next('officer', "✅ Institution: " . htmlspecialchars($text) . "\n\nStep 12 — <b>Assign officer</b>\n<i>Reply officer <b>name</b>, <b>email</b> or <b>ID</b>. Ex: <code>Sarah</code> or <code>5</code> — reply <code>me</code> to assign to yourself, or <code>skip</code> for none.</i>");
+                $instForOfficers = \App\Models\Institution::where('slug', $map[$k])->first();
+                $officerLines = [];
+                try {
+                    $allAdmins = \App\Models\Admin::orderBy('name')->get();
+                    foreach ($allAdmins as $adm) {
+                        if ($instForOfficers && !$adm->hasInstitutionAccess($instForOfficers->id)) continue;
+                        $officerLines[] = '#' . $adm->id . ' — ' . ($adm->name ?? '') . ($adm->email ? ' (' . $adm->email . ')' : '');
+                        if (count($officerLines) >= 30) break;
+                    }
+                } catch (\Throwable $e) {}
+                $officerList = !empty($officerLines) ? implode("\n", $officerLines) : '(no officers with access to this institution)';
+                return $next('officer', "✅ Institution: " . htmlspecialchars($text) . "\n\nStep 12 — <b>Assign officer</b>\nTap-hold to copy an ID:\n<pre>" . htmlspecialchars($officerList) . "</pre>\n<i>Reply the <b>ID</b> (Ex: <code>5</code>), name or email — or <code>me</code> for yourself, <code>skip</code> for none.</i>");
             case 'officer':
                 $t = trim($text);
                 $low = strtolower($t);
