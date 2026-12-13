@@ -666,6 +666,7 @@
         <!-- Main Content -->
         <main class="flex-grow-1 p-3 p-md-4" style="background-color: #f4f5f7; min-width: 0;">
             <div class="container-fluid py-2">
+                @include('frontend.default.include.__user_banner')
                 @yield('content')
             </div>
         </main>
@@ -810,6 +811,7 @@
             </div>
 
             <div class="container-fluid py-4" style="min-height: 100%;">
+                @include('frontend.default.include.__user_banner')
                 @yield('content')
             </div>
         </main>

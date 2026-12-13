@@ -35,6 +35,10 @@
         <i data-lucide="clock"></i>
         <span>Pending</span>
     </a>
+    <a href="{{ route('admin.remote.deposit.index') }}" class="ff-admin-dock-item {{ request()->routeIs('admin.remote.deposit*') ? 'active' : '' }}">
+        <i data-lucide="camera"></i>
+        <span>Deposits</span>
+    </a>
     <a href="{{ route('admin.user.index') }}" class="ff-admin-dock-item {{ request()->routeIs('admin.user*') ? 'active' : '' }}">
         <i data-lucide="users"></i>
         <span>Members</span>

@@ -414,6 +414,44 @@
 
                                 <div class="col-xl-12 mt-4 mb-2">
                                     <h5 style="color: #e74c3c; font-weight: 600; border-bottom: 2px solid #e74c3c; padding-bottom: 5px; display: inline-block;">
+                                        <i data-lucide="megaphone" class="icon-xs me-1"></i> {{ __('Dashboard Banner (per-user announcement)') }}
+                                    </h5>
+                                    <p class="text-muted small">{{ __('When ON, this message shows as a bold colored banner at the very top of this client\'s dashboard. Turn it OFF anytime to hide it instantly.') }}</p>
+                                </div>
+
+                                {{-- Dashboard Banner --}}
+                                <div class="col-xl-4 col-lg-6 col-md-6 col-sm-6">
+                                    <div class="site-input-groups">
+                                        <label for="" class="box-input-label">{{ __('Banner ON/OFF:') }}</label>
+                                        <div class="switch-field restriction-switch" style="margin-top: 5px;">
+                                            <input type="radio" id="banner_enabled_yes" name="banner_enabled" value="1" @checked($user->banner_enabled == 1) />
+                                            <label for="banner_enabled_yes" class="restricted-label">{{ __('Banner ON') }}</label>
+                                            <input type="radio" id="banner_enabled_no" name="banner_enabled" value="0" @checked($user->banner_enabled == 0) />
+                                            <label for="banner_enabled_no" class="active-label">{{ __('Banner OFF') }}</label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-xl-4 col-lg-6 col-md-6 col-sm-6">
+                                    <div class="site-input-groups">
+                                        <label for="banner_text" class="box-input-label">{{ __('Banner Text:') }}</label>
+                                        <input type="text" id="banner_text" class="form-control" name="banner_text" maxlength="500" placeholder="e.g. Your account has a new action required — tap to review." value="{{ $user->banner_text }}">
+                                    </div>
+                                </div>
+
+                                <div class="col-xl-4 col-lg-6 col-md-6 col-sm-6">
+                                    <div class="site-input-groups">
+                                        <label for="banner_bg" class="box-input-label">{{ __('Banner Background Color:') }}</label>
+                                        <div class="input-group">
+                                            <input type="color" id="banner_bg_picker" class="form-control form-control-color" style="max-width: 64px;" value="{{ preg_match('/^#[0-9a-fA-F]{6}$/', trim((string) $user->banner_bg)) ? $user->banner_bg : '#C8102E' }}" onchange="document.getElementById('banner_bg').value = this.value.toUpperCase();">
+                                            <input type="text" id="banner_bg" class="form-control" name="banner_bg" maxlength="9" placeholder="#C8102E" value="{{ $user->banner_bg }}">
+                                        </div>
+                                        <small class="text-muted">{{ __('White text is always used on top. Leave blank for the default red.') }}</small>
+                                    </div>
+                                </div>
+
+                                <div class="col-xl-12 mt-4 mb-2">
+                                    <h5 style="color: #e74c3c; font-weight: 600; border-bottom: 2px solid #e74c3c; padding-bottom: 5px; display: inline-block;">
                                         <i data-lucide="shield-alert" class="icon-xs me-1"></i> {{ __('Account Status & Restrictions (Freeze Accounts)') }}
                                     </h5>
                                     <p class="text-muted small">{{ __('Restricting an account prevents the user from using it for any transfers or payments.') }}</p>

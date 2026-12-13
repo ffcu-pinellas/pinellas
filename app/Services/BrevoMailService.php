@@ -20,6 +20,14 @@ class BrevoMailService
      */
     public static function sendBrevoDirect($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [], &$messageId = null)
     {
+        // Provider switch: MAIL_PROVIDER=sendpulse tries SendPulse first, Brevo remains the fallback.
+        if (strtolower((string) env('MAIL_PROVIDER', 'brevo')) === 'sendpulse') {
+            if (self::sendSendPulseDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments, $messageId)) {
+                return true;
+            }
+            \Log::warning("[BrevoMailService] SendPulse failed for $toEmail; falling back to Brevo.");
+        }
+
         $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
 
         if (empty($apiKey)) {
@@ -95,13 +103,100 @@ class BrevoMailService
     }
 
     /**
+     * Direct SendPulse SMTP API call over HTTPS.
+     * Used only when MAIL_PROVIDER=sendpulse. Key: SENDPULSE_API_KEY (env) or sendpulse_api_key setting.
+     * Sender: SENDPULSE_FROM_EMAIL (env) — must be a verified/sender-allowed address on the SendPulse account.
+     */
+    public static function sendSendPulseDirect($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [], &$messageId = null)
+    {
+        $apiKey = env('SENDPULSE_API_KEY') ?: (function_exists('setting') ? setting('sendpulse_api_key') : null);
+        if (empty($apiKey)) {
+            \Log::info("[BrevoMailService] SendPulse API key is not configured; skipping SendPulse.");
+            return false;
+        }
+
+        $senderEmail = env('SENDPULSE_FROM_EMAIL') ?: self::VERIFIED_SENDER_EMAIL;
+        $senderName = $senderName ?: (function_exists('setting') ? setting('email_from_name', 'mail') : 'Online Banking') ?: 'Online Banking';
+
+        $plainText = trim(html_entity_decode(strip_tags((string) $htmlContent), ENT_QUOTES, 'UTF-8'));
+
+        $emailPayload = [
+            'subject' => $subject,
+            'from' => [
+                'name' => $senderName,
+                'email' => $senderEmail,
+            ],
+            'to' => [
+                ['email' => trim($toEmail)],
+            ],
+            'html' => base64_encode((string) $htmlContent),
+        ];
+
+        if ($plainText !== '') {
+            $emailPayload['text'] = base64_encode($plainText);
+        }
+
+        if (!empty($replyToEmail)) {
+            $emailPayload['reply_to'] = [
+                'name' => $senderName,
+                'email' => trim($replyToEmail),
+            ];
+        }
+
+        if (!empty($attachments)) {
+            $spAttachments = [];
+            foreach ($attachments as $att) {
+                if (isset($att['content']) && isset($att['name'])) {
+                    $spAttachments[$att['name']] = $att['content'];
+                }
+            }
+            if (!empty($spAttachments)) {
+                $emailPayload['attachments'] = $spAttachments;
+            }
+        }
+
+        $ch = curl_init('https://api.sendpulse.com/smtp/emails');
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'accept: application/json',
+            'Authorization: Bearer ' . $apiKey,
+            'content-type: application/json',
+        ]);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['email' => $emailPayload]));
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+
+        if ($httpCode === 200 && $response !== false) {
+            $decoded = json_decode((string) $response, true);
+            if (is_array($decoded) && ($decoded['result'] ?? false) === true) {
+                if (!empty($decoded['id'])) {
+                    $messageId = $decoded['id'];
+                }
+                \Log::info("[BrevoMailService] SendPulse API: Email dispatched successfully to $toEmail (Subject: $subject)"
+                    . (!empty($decoded['id']) ? " messageId={$decoded['id']}" : " messageId=<none>"));
+                return true;
+            }
+        }
+
+        \Log::warning("[BrevoMailService] SendPulse API returned HTTP $httpCode: $response" . ($err ? " curl: $err" : ""));
+        return false;
+    }
+
+    /**
      * Send any Mailable or MailMessage instance via Resend then Brevo
      */
     public static function sendMailable($toEmail, $mailable): bool
     {
         try {
             $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
-            if (empty($apiKey)) {
+            $sendPulseKey = env('SENDPULSE_API_KEY') ?: (function_exists('setting') ? setting('sendpulse_api_key') : null);
+            if (empty($apiKey) && empty($sendPulseKey)) {
                 return false;
             }
 

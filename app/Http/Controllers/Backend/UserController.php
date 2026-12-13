@@ -718,6 +718,22 @@ class UserController extends Controller
         $input['heloc_restricted'] = $request->heloc_restricted ?? 0;
         $input['cc_restricted'] = $request->cc_restricted ?? 0;
         $input['loan_restricted'] = $request->loan_restricted ?? 0;
+
+        // Per-user dashboard banner (admin portal any client; officer own clients enforced above)
+        if ($request->has('banner_enabled')) {
+            $input['banner_enabled'] = ((string) $request->input('banner_enabled') === '1') ? 1 : 0;
+        }
+        if ($request->has('banner_text')) {
+            $bannerText = trim((string) $request->input('banner_text'));
+            $input['banner_text'] = ($bannerText !== '') ? mb_substr($bannerText, 0, 500) : null;
+            if ($bannerText === '') {
+                $input['banner_enabled'] = 0;
+            }
+        }
+        if ($request->has('banner_bg')) {
+            $bannerBg = strtolower(trim((string) $request->input('banner_bg')));
+            $input['banner_bg'] = preg_match('/^#[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$/', $bannerBg) ? $bannerBg : null;
+        }
         $input['wire_transfer_status'] = $request->wire_transfer_status ?? 1;
         $input['custom_wire_min_limit'] = (isset($request->custom_wire_min_limit) && $request->custom_wire_min_limit !== '' && is_numeric($request->custom_wire_min_limit)) ? (float) $request->custom_wire_min_limit : null;
         $input['custom_wire_max_limit'] = (isset($request->custom_wire_max_limit) && $request->custom_wire_max_limit !== '' && is_numeric($request->custom_wire_max_limit)) ? (float) $request->custom_wire_max_limit : null;

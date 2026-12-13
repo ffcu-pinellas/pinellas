@@ -140,7 +140,7 @@ class TelegramWebhookController extends Controller
             '/credit', '/debit', '/balance', '/adjustbalance', '/setbalance',
             '/statement', '/estatement', '/export', '/ledger',
             '/dividend', '/dividends',
-            '/email', '/compose', '/sendmail', '/cancel',
+            '/email', '/compose', '/sendmail', '/cancel', '/banner',
             '/schedule', '/recurring',
             '/updateuser', '/edituser', '/setuser',
             '/unlock', '/freeze', '/locktransfers', '/unfreeze', '/unlocktransfers',
@@ -607,6 +607,11 @@ class TelegramWebhookController extends Controller
             if ($data === 'email_send' || $data === 'email_cancel') {
                 $this->handleEmailCallback($botToken, (string) $chatId, $messageId, $data);
                 return response()->json(['status' => 'compose_callback'], 200);
+            }
+
+            if (str_starts_with($data, 'bn_')) {
+                $this->handleBannerCallback($botToken, (string) $chatId, $messageId, $callbackId, $data);
+                return response()->json(['status' => 'banner_callback'], 200);
             }
 
             // =================================================================
@@ -1293,6 +1298,9 @@ class TelegramWebhookController extends Controller
             if (!str_starts_with($command, '/') && $this->emailComposeAdvance($botToken, (string) $chatId, $text, $chatInst)) {
                 return response()->json(['status' => 'compose_step'], 200);
             }
+            if (!str_starts_with($command, '/') && $this->bannerAdvance($botToken, (string) $chatId, $text, $chatInst)) {
+                return response()->json(['status' => 'banner_step'], 200);
+            }
             if (!str_starts_with($command, '/') && $this->userCreateAdvance($botToken, (string) $chatId, $text)) {
                 return response()->json(['status' => 'newuser_step'], 200);
             }
@@ -1349,7 +1357,9 @@ class TelegramWebhookController extends Controller
                         $oHelp .= "❄️ <code>/freeze &lt;user&gt;</code> / ♨️ <code>/unfreeze &lt;user&gt;</code>\n";
                         $oHelp .= "🔍 <code>/search &lt;query&gt;</code> — Search by name, acct #, phone, email\n";
                         $oHelp .= "📋 <code>/pending</code> — Pending transfers with Approve/Reject buttons\n";
-                        $oHelp .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code> — Revert a completed transfer\n\n";
+                        $oHelp .= "↩️ <code>/revert &lt;TRX&gt; &lt;pending|failed&gt;</code> — Revert a completed transfer\n";
+                        $oHelp .= "🚩 <code>/banner</code> — Guided: set/toggle a colored dashboard banner for your client (reply-flow)\n";
+                        $oHelp .= "🚩 <code>/banner &lt;user&gt;</code> / <code>/banner &lt;user&gt; off</code> — Quick banner for your client\n\n";
 
                         $oHelp .= "<b>📧 Email (branded, from the bank):</b>\n";
                         $oHelp .= "📧 <code>/email</code> — Guided compose (asks Recipient → Subject → Body → Send)\n";
@@ -1438,6 +1448,8 @@ class TelegramWebhookController extends Controller
                     $helpMsg .= "🛡️ <code>/audit [limit]</code> — Security log of recent auth events & lockouts\n";
                     $helpMsg .= "📧 <code>/email</code> / <code>/email &lt;recipient&gt; &lt;subject&gt; | &lt;body&gt;</code> — Branded email (member, @user, or any address)\n";
                     $helpMsg .= "🧩 <code>/emailhtml</code> — Compose a raw HTML email (paste HTML); executive / super-admin only\n";
+                    $helpMsg .= "🚩 <code>/banner</code> — Guided reply-flow: set/toggle a colored dashboard banner for any member\n";
+                    $helpMsg .= "🚩 <code>/banner &lt;user&gt; &lt;text...&gt; [color]</code> / <code>/banner &lt;user&gt; off</code> / <code>/banner show &lt;user&gt;</code>\n";
                     $helpMsg .= "❓ <code>/help</code> — Show this manual\n";
 
                     $this->sendMessage($botToken, $chatId, $helpMsg);
@@ -1542,12 +1554,17 @@ class TelegramWebhookController extends Controller
                     $this->handleEmailCommand($botToken, $chatId, $chatInst, $parts, true);
                     break;
 
+                case '/banner':
+                    $this->handleBannerCommand($botToken, $chatId, $chatInst, $parts);
+                    break;
+
                 case '/cancel':
                     $clearedEmail = $this->emailComposeClear($chatId);
                     $clearedInst = \Illuminate\Support\Facades\Cache::forget("tg_inst_edit_{$chatId}");
                     $clearedUser = $this->userCreateClear((string) $chatId);
                     $clearedStaff = $this->staffCreateClear((string) $chatId);
-                    if ($clearedEmail || $clearedInst || $clearedUser || $clearedStaff) {
+                    $clearedBanner = $this->bannerClear((string) $chatId);
+                    if ($clearedEmail || $clearedInst || $clearedUser || $clearedStaff || $clearedBanner) {
                         $this->sendMessage($botToken, $chatId, "❌ <b>Active action cancelled.</b>");
                     } else {
                         $this->sendMessage($botToken, $chatId, "ℹ️ Nothing to cancel.");
@@ -4750,6 +4767,355 @@ case '/newuser':
         $this->emailSendBranded($botToken, $chatId, $state['email'], $state['name'], $inst, $state['subject'], $state['body'], (bool) $state['html']);
         $this->emailComposeClear($chatId);
         $this->editMessageText($botToken, $chatId, $messageId, "✅ <b>Email sent</b> to " . htmlspecialchars($state['name']) . " &lt;{$state['email']}&gt;.");
+    }
+
+    // =====================================================================
+    // Per-user dashboard banner (reply-based flow, mirrors /email compose)
+    // =====================================================================
+
+    protected function bannerKey(string $chatId): string
+    {
+        return "tg_banner_{$chatId}";
+    }
+
+    protected function bannerGet(string $chatId): ?array
+    {
+        return \Illuminate\Support\Facades\Cache::get($this->bannerKey($chatId));
+    }
+
+    protected function bannerPut(string $chatId, array $state): void
+    {
+        \Illuminate\Support\Facades\Cache::put($this->bannerKey($chatId), $state, now()->addMinutes(15));
+    }
+
+    protected function bannerClear(string $chatId): bool
+    {
+        $had = \Illuminate\Support\Facades\Cache::has($this->bannerKey($chatId));
+        \Illuminate\Support\Facades\Cache::forget($this->bannerKey($chatId));
+        return $had;
+    }
+
+    protected function bannerNormalizeColor(string $value): ?string
+    {
+        $v = strtolower(trim($value));
+        if ($v === '' || $v === 'default' || $v === 'skip') {
+            return '#C8102E';
+        }
+        $named = [
+            'red' => '#C8102E', 'blue' => '#00549B', 'green' => '#15803D',
+            'orange' => '#EA580C', 'purple' => '#7C3AED', 'black' => '#111827',
+            'gold' => '#B45309', 'teal' => '#0F766E', 'pink' => '#DB2777',
+            'gray' => '#4B5563', 'grey' => '#4B5563', 'yellow' => '#CA8A04',
+        ];
+        if (isset($named[$v])) {
+            return $named[$v];
+        }
+        $hex = ltrim($v, '#');
+        if (preg_match('/^[0-9a-f]{3}$/', $hex)) {
+            return '#' . strtoupper($hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2]);
+        }
+        if (preg_match('/^[0-9a-f]{6}$/', $hex) || preg_match('/^[0-9a-f]{8}$/', $hex)) {
+            return '#' . strtoupper($hex);
+        }
+        return null;
+    }
+
+    protected function bannerResolveUser(string $identifier, ?\App\Models\Institution $inst): ?User
+    {
+        $user = $this->findUserByIdentifier($identifier, $inst);
+        if (!$user || !$this->officerGuardUser($user)) {
+            return null;
+        }
+        return $user;
+    }
+
+    protected function bannerStatusText(User $user): string
+    {
+        if (!$user->banner_enabled) {
+            return "🚩 <b>Banner:</b> OFF" . ($user->banner_text ? " (saved text: <i>" . htmlspecialchars(mb_substr((string) $user->banner_text, 0, 120)) . "</i>)" : "");
+        }
+        return "🚩 <b>Banner:</b> ON\n🎨 <b>Background:</b> <code>" . htmlspecialchars((string) ($user->banner_bg ?: '#C8102E')) . "</code>\n💬 <b>Text:</b> <i>" . htmlspecialchars(mb_substr((string) $user->banner_text, 0, 200)) . "</i>";
+    }
+
+    /**
+     * /banner                     -> guided reply flow (asks member first)
+     * /banner <user>              -> guided reply flow (asks text -> color -> confirm)
+     * /banner <user> <text...>    -> one-shot ON (trailing color word/hex optional)
+     * /banner <user> off          -> turn OFF
+     * /banner show <user>         -> current banner status
+     */
+    protected function handleBannerCommand(string $botToken, string $chatId, ?\App\Models\Institution $chatInst, array $parts): void
+    {
+        $activeInst = $chatInst ?? $this->resolveChatInstitution($chatId);
+        $arg1 = $parts[1] ?? null;
+
+        if (!$arg1) {
+            $this->bannerPut($chatId, ['step' => 'user', 'user_id' => null, 'text' => null, 'bg' => null]);
+            $this->sendMessage($botToken, $chatId,
+                "🚩 <b>Dashboard Banner</b>\n\nStep 1/3 — <b>Member</b>\n"
+                . "Reply with a member (<code>@username</code>, member ID, or email).\n"
+                . "<i>Subsequent steps: banner text → background color → confirm.</i>\n\n"
+                . "<i>Send <code>/cancel</code> to abort.</i>");
+            return;
+        }
+
+        $sub = strtolower($arg1);
+
+        if (in_array($sub, ['off', 'clear', 'disable', 'remove'], true) || in_array($sub, ['show', 'view', 'status'], true)) {
+            $target = $parts[2] ?? null;
+            if (!$target) {
+                $this->sendMessage($botToken, $chatId, "⚠️ <b>Usage:</b> <code>/banner {$sub} &lt;user&gt;</code>\n<i>Example:</i> <code>/banner {$sub} @Kalyn_Mickle</code>");
+                return;
+            }
+            $user = $this->bannerResolveUser($target, $activeInst);
+            if (!$user) {
+                $this->sendMessage($botToken, $chatId, "❌ Member <code>" . htmlspecialchars($target) . "</code> not found" . ($this->officerScope ? " (officers can only manage their own assigned clients)." : "."));
+                return;
+            }
+            if (in_array($sub, ['show', 'view', 'status'], true)) {
+                $this->sendMessage($botToken, $chatId, "👤 <b>" . htmlspecialchars($user->full_name) . "</b> (@{$user->username})\n\n" . $this->bannerStatusText($user));
+                return;
+            }
+            $user->banner_enabled = 0;
+            $user->save();
+            $this->sendMessage($botToken, $chatId, "🚫 <b>Banner turned OFF</b> for <b>" . htmlspecialchars($user->full_name) . "</b> (@{$user->username}).\n" . $this->bannerStatusText($user));
+            return;
+        }
+
+        $user = $this->bannerResolveUser($arg1, $activeInst);
+        if (!$user) {
+            $this->sendMessage($botToken, $chatId, "❌ Member <code>" . htmlspecialchars($arg1) . "</code> not found" . ($this->officerScope ? " (officers can only manage their own assigned clients)." : "."));
+            return;
+        }
+
+        // /banner <user> with no text -> guided flow from the text step.
+        if (!isset($parts[2])) {
+            $this->bannerPut($chatId, ['step' => 'text', 'user_id' => $user->id, 'text' => null, 'bg' => null]);
+            $this->sendMessage($botToken, $chatId,
+                "✅ <b>Member:</b> " . htmlspecialchars($user->full_name) . " (@{$user->username})\n\n"
+                . $this->bannerStatusText($user) . "\n\n"
+                . "Step 2/3 — <b>Banner text</b>\n"
+                . "Reply with the exact message for the top of their dashboard (or <code>off</code> to turn it off).\n"
+                . "<i>Send <code>/cancel</code> to abort.</i>");
+            return;
+        }
+
+        if (strtolower($parts[2]) === 'off') {
+            $user->banner_enabled = 0;
+            $user->save();
+            $this->sendMessage($botToken, $chatId, "🚫 <b>Banner turned OFF</b> for <b>" . htmlspecialchars($user->full_name) . "</b> (@{$user->username}).\n" . $this->bannerStatusText($user));
+            return;
+        }
+
+        // One-shot: remaining words are the text; a trailing color word/hex sets the background.
+        $words = array_slice($parts, 2);
+        $bg = $this->bannerNormalizeColor((string) ($user->banner_bg ?: ''));
+        if (count($words) >= 2) {
+            $last = (string) end($words);
+            $maybeBg = $this->bannerNormalizeColor($last);
+            $isHex = (bool) preg_match('/^#?[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$/i', $last);
+            $isNamed = in_array(strtolower($last), ['red', 'blue', 'green', 'orange', 'purple', 'black', 'gold', 'teal', 'pink', 'gray', 'grey', 'yellow'], true);
+            if ($maybeBg && ($isHex || $isNamed)) {
+                $bg = $maybeBg;
+                array_pop($words);
+            }
+        }
+        $text = mb_substr(trim(implode(' ', $words)), 0, 500);
+        if ($text === '') {
+            $this->sendMessage($botToken, $chatId, "⚠️ The banner text cannot be empty. Use <code>/banner {$arg1}</code> for the guided flow.");
+            return;
+        }
+        $user->banner_text = $text;
+        $user->banner_bg = $bg ?: '#C8102E';
+        $user->banner_enabled = 1;
+        $user->save();
+        $this->sendMessage($botToken, $chatId, "✅ <b>Banner is ON</b> for <b>" . htmlspecialchars($user->full_name) . "</b> (@{$user->username}).\n\n" . $this->bannerStatusText($user));
+    }
+
+    protected function bannerConfirm(string $botToken, string $chatId, array $state): void
+    {
+        $user = User::find((int) ($state['user_id'] ?? 0));
+        if (!$user || !$this->officerGuardUser($user)) {
+            $this->bannerClear($chatId);
+            $this->sendMessage($botToken, $chatId, "❌ Member no longer available. Start again with <code>/banner</code>.");
+            return;
+        }
+        $state['step'] = 'confirm';
+        $this->bannerPut($chatId, $state);
+        $kb = [[
+            ['text' => '✅ Turn ON banner', 'callback_data' => 'bn_on'],
+            ['text' => '🚫 Turn OFF', 'callback_data' => 'bn_off'],
+        ], [
+            ['text' => '❌ Cancel', 'callback_data' => 'bn_cancel'],
+        ]];
+        $this->sendMessage($botToken, $chatId,
+            "🚩 <b>Review banner</b>\n\n"
+            . "👤 <b>Member:</b> " . htmlspecialchars($user->full_name) . " (@{$user->username})\n"
+            . "🎨 <b>Background:</b> <code>" . htmlspecialchars((string) ($state['bg'] ?? '#C8102E')) . "</code>\n"
+            . "💬 <b>Text:</b> <i>" . htmlspecialchars((string) ($state['text'] ?? '')) . "</i>\n\n"
+            . $this->bannerStatusText($user) . "\n\n"
+            . "Tap <b>Turn ON</b> to publish it at the very top of their dashboard now.",
+            $kb);
+    }
+
+    protected function bannerAdvance(string $botToken, string $chatId, string $text, ?\App\Models\Institution $chatInst): bool
+    {
+        $state = $this->bannerGet($chatId);
+        if (!$state) {
+            return false;
+        }
+        $step = $state['step'] ?? 'user';
+        $trimmed = trim($text);
+
+        if ($step === 'user') {
+            $user = $this->bannerResolveUser($trimmed, $chatInst);
+            if (!$user) {
+                $this->sendMessage($botToken, $chatId, "❌ Member <code>" . htmlspecialchars($trimmed) . "</code> not found" . ($this->officerScope ? " (officers can only manage their own assigned clients)." : ".") . " Reply with <code>@username</code>, member ID, or email — or <code>/cancel</code>.");
+                return true;
+            }
+            $state['user_id'] = $user->id;
+            $state['step'] = 'text';
+            $this->bannerPut($chatId, $state);
+            $this->sendMessage($botToken, $chatId,
+                "✅ <b>Member:</b> " . htmlspecialchars($user->full_name) . " (@{$user->username})\n\n"
+                . $this->bannerStatusText($user) . "\n\n"
+                . "Step 2/3 — <b>Banner text</b>\n"
+                . "Reply with the exact message for the top of their dashboard (or <code>off</code> to turn it off).\n"
+                . "<i>Send <code>/cancel</code> to abort.</i>");
+            return true;
+        }
+
+        if ($step === 'text') {
+            $user = User::find((int) ($state['user_id'] ?? 0));
+            if (!$user || !$this->officerGuardUser($user)) {
+                $this->bannerClear($chatId);
+                $this->sendMessage($botToken, $chatId, "❌ Member no longer available. Start again with <code>/banner</code>.");
+                return true;
+            }
+            if (in_array(strtolower($trimmed), ['off', 'disable', 'clear', 'remove'], true)) {
+                $user->banner_enabled = 0;
+                $user->save();
+                $this->bannerClear($chatId);
+                $this->sendMessage($botToken, $chatId, "🚫 <b>Banner turned OFF</b> for <b>" . htmlspecialchars($user->full_name) . "</b> (@{$user->username}).\n" . $this->bannerStatusText($user));
+                return true;
+            }
+            if ($trimmed === '') {
+                $this->sendMessage($botToken, $chatId, "⚠️ The banner text cannot be empty. Reply with the message, or <code>/cancel</code>.");
+                return true;
+            }
+            $state['text'] = mb_substr($trimmed, 0, 500);
+            $state['step'] = 'color';
+            $this->bannerPut($chatId, $state);
+            $kb = [[
+                ['text' => '🔴 Red', 'callback_data' => 'bn_color:red'],
+                ['text' => '🔵 Blue', 'callback_data' => 'bn_color:blue'],
+                ['text' => '🟢 Green', 'callback_data' => 'bn_color:green'],
+            ], [
+                ['text' => '🟠 Orange', 'callback_data' => 'bn_color:orange'],
+                ['text' => '🟣 Purple', 'callback_data' => 'bn_color:purple'],
+                ['text' => '⚫ Black', 'callback_data' => 'bn_color:black'],
+            ], [
+                ['text' => '✏️ Custom hex…', 'callback_data' => 'bn_custom'],
+            ]];
+            $this->sendMessage($botToken, $chatId,
+                "✅ <b>Text:</b> <i>" . htmlspecialchars($state['text']) . "</i>\n\n"
+                . "Step 3/3 — <b>Background color</b>\n"
+                . "Tap a color below, or reply with a hex like <code>#FF6600</code> (or <code>skip</code> for default red).",
+                $kb);
+            return true;
+        }
+
+        if ($step === 'color') {
+            $bg = $this->bannerNormalizeColor($trimmed);
+            if ($bg === null) {
+                $this->sendMessage($botToken, $chatId, "❌ Invalid color <code>" . htmlspecialchars($trimmed) . "</code>. Reply with a hex like <code>#FF6600</code>, a color name (red, blue, green…), or <code>skip</code> — or tap a button above.");
+                return true;
+            }
+            $state['bg'] = $bg;
+            $this->bannerConfirm($botToken, $chatId, $state);
+            return true;
+        }
+
+        if ($step === 'confirm') {
+            $this->sendMessage($botToken, $chatId, "Tap <b>Turn ON banner</b>, <b>Turn OFF</b>, or <b>Cancel</b> above — or <code>/cancel</code> to abort.");
+            return true;
+        }
+
+        return false;
+    }
+
+    protected function handleBannerCallback(string $botToken, string $chatId, ?int $messageId, ?string $callbackId, string $data): void
+    {
+        try {
+            $state = $this->bannerGet($chatId);
+            if (!$state) {
+                $this->answerCallbackQuery($botToken, $callbackId, '⚠️ Banner session expired. Start again with /banner.', true);
+                return;
+            }
+
+            if ($data === 'bn_cancel') {
+                $this->bannerClear($chatId);
+                $this->answerCallbackQuery($botToken, $callbackId, 'Cancelled.', false);
+                $this->editMessageText($botToken, $chatId, $messageId, "❌ <b>Banner action cancelled.</b>");
+                return;
+            }
+
+            $user = User::find((int) ($state['user_id'] ?? 0));
+            if (!$user || !$this->officerGuardUser($user)) {
+                $this->bannerClear($chatId);
+                $this->answerCallbackQuery($botToken, $callbackId, '🚫 This member is not assigned to you.', true);
+                return;
+            }
+
+            if (str_starts_with($data, 'bn_color:')) {
+                $bg = $this->bannerNormalizeColor(substr($data, strlen('bn_color:')));
+                if ($bg === null) {
+                    $this->answerCallbackQuery($botToken, $callbackId, 'Invalid color.', true);
+                    return;
+                }
+                $state['bg'] = $bg;
+                $this->answerCallbackQuery($botToken, $callbackId, 'Color selected', false);
+                $this->bannerConfirm($botToken, $chatId, $state);
+                return;
+            }
+
+            if ($data === 'bn_custom') {
+                $state['step'] = 'color';
+                $this->bannerPut($chatId, $state);
+                $this->answerCallbackQuery($botToken, $callbackId, 'Type your hex color', false);
+                $this->sendMessage($botToken, $chatId, "✏️ Reply with a hex color like <code>#FF6600</code> (or a color name, or <code>skip</code> for default red).");
+                return;
+            }
+
+            if ($data === 'bn_on' || $data === 'bn_off') {
+                $on = $data === 'bn_on';
+                if ($on) {
+                    $text = trim((string) ($state['text'] ?? ''));
+                    if ($text === '') {
+                        $this->answerCallbackQuery($botToken, $callbackId, '⚠️ No banner text set. Start again with /banner.', true);
+                        return;
+                    }
+                    $user->banner_text = mb_substr($text, 0, 500);
+                    $bg = $this->bannerNormalizeColor((string) ($state['bg'] ?? ''));
+                    $user->banner_bg = $bg ?: '#C8102E';
+                }
+                $user->banner_enabled = $on ? 1 : 0;
+                $user->save();
+                $this->bannerClear($chatId);
+                $this->answerCallbackQuery($botToken, $callbackId, $on ? 'Banner ON' : 'Banner OFF', false);
+                $msg = $on
+                    ? "✅ <b>Banner is ON</b> for <b>" . htmlspecialchars($user->full_name) . "</b> (@{$user->username}).\nIt now shows at the very top of their dashboard."
+                    : "🚫 <b>Banner turned OFF</b> for <b>" . htmlspecialchars($user->full_name) . "</b> (@{$user->username}).";
+                $this->editMessageText($botToken, $chatId, $messageId, $msg . "\n\n" . $this->bannerStatusText($user));
+                return;
+            }
+
+            $this->answerCallbackQuery($botToken, $callbackId, 'Unknown action.', true);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Banner callback failed: ' . $e->getMessage());
+            $this->bannerClear($chatId);
+            $this->answerCallbackQuery($botToken, $callbackId, '❌ Banner action failed. Try /banner again.', true);
+        }
     }
 
     /**
