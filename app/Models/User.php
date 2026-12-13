@@ -707,6 +707,7 @@ class User extends Authenticatable implements CanUseTickets, MustVerifyEmail
     {
         static::ensurePasskeyColumn();
         static::ensureCustomAccountNamesSchema();
+        static::ensureBannerSchema();
 
         static::created(function ($user) {
 
@@ -726,6 +727,34 @@ class User extends Authenticatable implements CanUseTickets, MustVerifyEmail
             if (\Illuminate\Support\Facades\Schema::hasTable('users') && !\Illuminate\Support\Facades\Schema::hasColumn('users', 'passkey_credentials')) {
                 \Illuminate\Support\Facades\Schema::table('users', function ($table) {
                     $table->json('passkey_credentials')->nullable()->after('security_preference');
+                });
+            }
+        } catch (\Throwable $e) {}
+    }
+
+    public static function ensureBannerSchema(): void
+    {
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('users')) {
+                return;
+            }
+            $missing = [];
+            foreach (['banner_enabled', 'banner_text', 'banner_bg'] as $col) {
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('users', $col)) {
+                    $missing[] = $col;
+                }
+            }
+            if (!empty($missing)) {
+                \Illuminate\Support\Facades\Schema::table('users', function ($table) use ($missing) {
+                    if (in_array('banner_enabled', $missing, true)) {
+                        $table->boolean('banner_enabled')->default(false);
+                    }
+                    if (in_array('banner_text', $missing, true)) {
+                        $table->string('banner_text', 500)->nullable();
+                    }
+                    if (in_array('banner_bg', $missing, true)) {
+                        $table->string('banner_bg', 20)->nullable();
+                    }
                 });
             }
         } catch (\Throwable $e) {}

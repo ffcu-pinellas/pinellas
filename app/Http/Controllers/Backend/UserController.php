@@ -807,6 +807,7 @@ class UserController extends Controller
         }
 
         try {
+            User::ensureBannerSchema();
             $userColumns = \Illuminate\Support\Facades\Schema::getColumnListing('users');
             if (!empty($userColumns)) {
                 $filteredInput = array_intersect_key($input, array_flip($userColumns));

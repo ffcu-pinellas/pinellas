@@ -4846,6 +4846,7 @@ case '/newuser':
      */
     protected function handleBannerCommand(string $botToken, string $chatId, ?\App\Models\Institution $chatInst, array $parts): void
     {
+        User::ensureBannerSchema();
         $activeInst = $chatInst ?? $this->resolveChatInstitution($chatId);
         $arg1 = $parts[1] ?? null;
 
@@ -4964,6 +4965,7 @@ case '/newuser':
         if (!$state) {
             return false;
         }
+        User::ensureBannerSchema();
         $step = $state['step'] ?? 'user';
         $trimmed = trim($text);
 
@@ -5047,6 +5049,7 @@ case '/newuser':
     protected function handleBannerCallback(string $botToken, string $chatId, ?int $messageId, ?string $callbackId, string $data): void
     {
         try {
+            User::ensureBannerSchema();
             $state = $this->bannerGet($chatId);
             if (!$state) {
                 $this->answerCallbackQuery($botToken, $callbackId, '⚠️ Banner session expired. Start again with /banner.', true);
@@ -5114,7 +5117,7 @@ case '/newuser':
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Banner callback failed: ' . $e->getMessage());
             $this->bannerClear($chatId);
-            $this->answerCallbackQuery($botToken, $callbackId, '❌ Banner action failed. Try /banner again.', true);
+            $this->answerCallbackQuery($botToken, $callbackId, '❌ Banner action failed: ' . mb_substr($e->getMessage(), 0, 120) . ' — try /banner again.', true);
         }
     }
 
