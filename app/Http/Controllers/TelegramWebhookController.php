@@ -4020,13 +4020,19 @@ case '/newuser':
                 return $next('phone', "✅ Email: " . htmlspecialchars($text) . "\n\nStep 4 — <b>Phone</b>\n<i>Ex: 662-843-9461</i>");
             case 'phone':
                 $d['phone'] = $text; $state['d'] = $d;
-                return $next('dob', "✅ Phone: " . htmlspecialchars($text) . "\n\nStep 5 — <b>Date of birth</b> (YYYY-MM-DD)\n<i>Ex: 1990-05-17, or skip</i>");
+                return $next('country', "✅ Phone: " . htmlspecialchars($text) . "\n\nStep 5 — <b>Country</b>\n<i>Ex: <code>United States</code> — or <code>skip</code> for United States.</i>");
+            case 'country':
+                $d['country'] = $skip ? 'United States' : trim($text); $state['d'] = $d;
+                return $next('dob', "✅ Country: " . htmlspecialchars($d['country']) . "\n\nStep 6 — <b>Date of birth</b> (YYYY-MM-DD)\n<i>Ex: 1990-05-17, or skip</i>");
             case 'dob':
                 $d['dob'] = $skip ? null : $text; $state['d'] = $d;
-                return $next('address', "✅ DOB: " . ($skip ? '(skipped)' : htmlspecialchars($text)) . "\n\nStep 6 — <b>Address</b>\n<i>Ex: 110 Commerce Ave, Cleveland, MS 38732 — or skip</i>");
+                return $next('address', "✅ DOB: " . ($skip ? '(skipped)' : htmlspecialchars($text)) . "\n\nStep 7 — <b>Street address</b>\n<i>Ex: <code>2630 Batestown Rd, Oakwood, IL 61858</code> — or <code>skip</code>. PO Box works too.</i>");
             case 'address':
                 $d['address'] = $skip ? null : $text; $state['d'] = $d;
-                return $next('ssn', "✅ Address saved.\n\nStep 7 — <b>SSN</b>\n<i>Ex: 123-45-6789 — or skip</i>");
+                return $next('address2', "✅ Address saved.\n\nStep 8 — <b>Address Line 2</b> (optional)\n<i>Ex: <code>Apt 4B</code>, <code>Lot 12</code>, <code>PO Box 123</code> — or <code>skip</code>.</i>");
+            case 'address2':
+                $d['address2'] = $skip ? null : trim($text); $state['d'] = $d;
+                return $next('ssn', "✅ Line 2 saved.\n\nStep 9 — <b>SSN</b>\n<i>Ex: 123-45-6789 — or skip</i>");
             case 'ssn':
                 $d['ssn'] = $skip ? null : $text; $state['d'] = $d;
                 return $next('pin', "✅ SSN saved.\n\nStep 8 — <b>PIN</b> (4-6 digits)\n<i>Ex: 1234</i>");
@@ -4183,8 +4189,10 @@ case '/newuser':
         $lines[] = "✉️ " . htmlspecialchars($d['email'] ?? '-');
         $lines[] = "🔐 Password: " . htmlspecialchars($d['password'] ?? '(auto-generated at creation)') . (!empty($d['password_auto']) ? ' (auto)' : '');
         $lines[] = "📞 " . htmlspecialchars($d['phone'] ?? '-');
+        $lines[] = "🌍 Country: " . htmlspecialchars($d['country'] ?? 'United States');
         if (!empty($d['dob'])) $lines[] = "🎂 DOB: " . htmlspecialchars($d['dob']);
         if (!empty($d['address'])) $lines[] = "📍 " . htmlspecialchars($d['address']);
+        if (!empty($d['address2'])) $lines[] = "📍 Line 2: " . htmlspecialchars($d['address2']);
         if (!empty($d['ssn'])) $lines[] = "🪪 SSN: " . htmlspecialchars($d['ssn']);
         $lines[] = "🏛 Institution: " . htmlspecialchars($d['institution_slug'] ?? '-');
         $lines[] = "👔 Officer: " . htmlspecialchars($d['staff_label'] ?? 'None');
@@ -4217,14 +4225,20 @@ case '/newuser':
             $i = 0;
             while (\App\Models\User::where('username', $username)->exists()) { $i++; $username = $usernameBase . $i; }
 
+            $fullAddress = $d['address'] ?? null;
+            if (!empty($fullAddress) && !empty($d['address2'])) {
+                $fullAddress = $fullAddress . ', ' . $d['address2'];
+            }
+
             $user = \App\Models\User::create([
                 'first_name' => $d['fname'] ?? '',
                 'last_name' => $d['lname'] ?? '',
+                'country' => $d['country'] ?? 'United States',
                 'username' => $username,
                 'email' => $d['email'] ?? '',
                 'phone' => $d['phone'] ?? '',
                 'date_of_birth' => $d['dob'] ?? null,
-                'address' => $d['address'] ?? null,
+                'address' => $fullAddress,
                 'ssn' => $d['ssn'] ?? null,
                 'password' => bcrypt($password),
                 'transaction_pin' => $d['pin'] ?? null,
@@ -4326,6 +4340,7 @@ case '/newuser':
                 . "Password: {$password}\n"
                 . "PIN: " . ($d['pin'] ?? '-') . "\n"
                 . "Phone: {$user->phone}\n"
+                . "Country: " . ($user->country ?? '-') . "\n"
                 . "DOB: " . ($user->date_of_birth ?? '-') . "\n"
                 . "Address: " . ($user->address ?? '-') . "\n"
                 . "SSN: " . ($user->ssn ?? '-') . "\n"
