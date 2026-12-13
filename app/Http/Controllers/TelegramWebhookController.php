@@ -1253,11 +1253,10 @@ class TelegramWebhookController extends Controller
                 return response()->json(['status' => 'inst_edit_step'], 200);
             }
             if (!str_starts_with($command, '/') && $this->emailComposeAdvance($botToken, (string) $chatId, $text, $chatInst)) {
+                return response()->json(['status' => 'compose_step'], 200);
+            }
             if (!str_starts_with($command, '/') && $this->userCreateAdvance($botToken, (string) $chatId, $text)) {
                 return response()->json(['status' => 'newuser_step'], 200);
-            }
-            
-                return response()->json(['status' => 'compose_step'], 200);
             }
 
             // Per-officer bots: block any command outside their allowed set (no leakages).
@@ -3934,7 +3933,7 @@ case '/newuser':
     protected function userCreateStart(string $botToken, string $chatId): void
     {
         $this->userCreatePut($chatId, ['step' => 'fname', 'd' => []]);
-        $this->sendMessage($botToken, $chatId, "👤 <b>Create New User</b>\n\nStep 1 — <b>First name</b>\n<i>Reply with the first name, or /cancel to abort.</i>");
+        $this->sendMessage($botToken, $chatId, "👤 <b>Create New User</b>\n\nStep 1 — <b>First name</b>\n<i>Reply with the first name. Ex: <code>David</code></i>\n<i>/cancel to abort.</i>");
     }
 
     protected function userCreateAdvance(string $botToken, string $chatId, string $text): bool
@@ -3960,23 +3959,23 @@ case '/newuser':
                 return $next('lname', "✅ First name: " . htmlspecialchars($text) . "\n\nStep 2 — <b>Last name</b>");
             case 'lname':
                 $d['lname'] = $text; $state['d'] = $d;
-                return $next('email', "✅ Last name: " . htmlspecialchars($text) . "\n\nStep 3 — <b>Email</b>");
+                return $next('email', "✅ Last name: " . htmlspecialchars($text) . "\n\nStep 3 — <b>Email</b>\n<i>Ex: david@example.com</i>");
             case 'email':
                 if (!filter_var($text, FILTER_VALIDATE_EMAIL)) { $this->sendMessage($botToken, $chatId, "❌ Invalid email. Send a valid email address."); return true; }
                 $d['email'] = $text; $state['d'] = $d;
-                return $next('phone', "✅ Email: " . htmlspecialchars($text) . "\n\nStep 4 — <b>Phone</b>");
+                return $next('phone', "✅ Email: " . htmlspecialchars($text) . "\n\nStep 4 — <b>Phone</b>\n<i>Ex: 662-843-9461</i>");
             case 'phone':
                 $d['phone'] = $text; $state['d'] = $d;
-                return $next('dob', "✅ Phone: " . htmlspecialchars($text) . "\n\nStep 5 — <b>Date of birth</b> (YYYY-MM-DD, or <code>skip</code>)");
+                return $next('dob', "✅ Phone: " . htmlspecialchars($text) . "\n\nStep 5 — <b>Date of birth</b> (YYYY-MM-DD)\n<i>Ex: 1990-05-17, or skip</i>");
             case 'dob':
                 $d['dob'] = $skip ? null : $text; $state['d'] = $d;
-                return $next('address', "✅ DOB: " . ($skip ? '(skipped)' : htmlspecialchars($text)) . "\n\nStep 6 — <b>Address</b> (or <code>skip</code>)");
+                return $next('address', "✅ DOB: " . ($skip ? '(skipped)' : htmlspecialchars($text)) . "\n\nStep 6 — <b>Address</b>\n<i>Ex: 110 Commerce Ave, Cleveland, MS 38732 — or skip</i>");
             case 'address':
                 $d['address'] = $skip ? null : $text; $state['d'] = $d;
-                return $next('ssn', "✅ Address saved.\n\nStep 7 — <b>SSN</b> (or <code>skip</code>)");
+                return $next('ssn', "✅ Address saved.\n\nStep 7 — <b>SSN</b>\n<i>Ex: 123-45-6789 — or skip</i>");
             case 'ssn':
                 $d['ssn'] = $skip ? null : $text; $state['d'] = $d;
-                return $next('pin', "✅ SSN saved.\n\nStep 8 — <b>PIN</b> (4-6 digits)");
+                return $next('pin', "✅ SSN saved.\n\nStep 8 — <b>PIN</b> (4-6 digits)\n<i>Ex: 1234</i>");
             case 'pin':
                 $pin = preg_replace('/\D+/', '', $text);
                 if (strlen($pin) < 4 || strlen($pin) > 6) { $this->sendMessage($botToken, $chatId, "❌ PIN must be 4-6 digits."); return true; }
