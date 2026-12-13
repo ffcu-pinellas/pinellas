@@ -1479,6 +1479,7 @@ body {
 
         <!-- Main Content Area -->
         <main class="csb-main-content">
+            @include('frontend.default.include.__user_banner')
             <!-- Account Overview Header -->
             <div class="overview-header">
                 <h1 class="overview-title">Account Overview</h1>
