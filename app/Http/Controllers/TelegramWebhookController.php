@@ -551,10 +551,17 @@ class TelegramWebhookController extends Controller
 
             if ($data === 'uc_create') {
                 $this->answerCallbackQuery($botToken, $callbackId, 'Creating user...', false);
-                $st = $this->userCreateGet((string) $chatId);
-                if ($st) {
-                    $this->userCreateFinalize($botToken, (string) $chatId, $st['d'] ?? []);
-                    $this->userCreateClear((string) $chatId);
+                try {
+                    $st = $this->userCreateGet((string) $chatId);
+                    if ($st) {
+                        $this->userCreateFinalize($botToken, (string) $chatId, $st['d'] ?? []);
+                        $this->userCreateClear((string) $chatId);
+                    } else {
+                        $this->sendMessage($botToken, (string) $chatId, "⚠️ Session expired — send /newuser again.");
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('uc_create callback failed: ' . $e->getMessage());
+                    $this->sendMessage($botToken, (string) $chatId, "❌ Creation failed. Please try /newuser again.");
                 }
                 return response()->json(['status' => 'uc_created'], 200);
             }
@@ -564,6 +571,37 @@ class TelegramWebhookController extends Controller
                 $this->userCreateClear((string) $chatId);
                 $this->sendMessage($botToken, (string) $chatId, "❌ User creation cancelled.");
                 return response()->json(['status' => 'uc_cancelled'], 200);
+            }
+
+            if (str_starts_with($data, 'ns_inst_')) {
+                $this->answerCallbackQuery($botToken, $callbackId, 'Selected', false);
+                $sel = str_contains($data, 'both') ? 'both' : (str_contains($data, 'csb') ? 'csb' : 'ffcu');
+                $this->staffCreateAdvance($botToken, (string) $chatId, $sel);
+                return response()->json(['status' => 'ns_inst'], 200);
+            }
+
+            if ($data === 'ns_create') {
+                $this->answerCallbackQuery($botToken, $callbackId, 'Creating staff...', false);
+                try {
+                    $st = $this->staffCreateGet((string) $chatId);
+                    if ($st) {
+                        $this->staffCreateFinalize($botToken, (string) $chatId, $st['d'] ?? []);
+                        $this->staffCreateClear((string) $chatId);
+                    } else {
+                        $this->sendMessage($botToken, (string) $chatId, "⚠️ Session expired — send /newstaff again.");
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('ns_create callback failed: ' . $e->getMessage());
+                    $this->sendMessage($botToken, (string) $chatId, "❌ Staff creation failed. Please try /newstaff again.");
+                }
+                return response()->json(['status' => 'ns_created'], 200);
+            }
+
+            if ($data === 'ns_cancel') {
+                $this->answerCallbackQuery($botToken, $callbackId, 'Cancelled.', false);
+                $this->staffCreateClear((string) $chatId);
+                $this->sendMessage($botToken, (string) $chatId, "❌ Staff creation cancelled.");
+                return response()->json(['status' => 'ns_cancelled'], 200);
             }
 
             if ($data === 'email_send' || $data === 'email_cancel') {
@@ -1258,6 +1296,9 @@ class TelegramWebhookController extends Controller
             if (!str_starts_with($command, '/') && $this->userCreateAdvance($botToken, (string) $chatId, $text)) {
                 return response()->json(['status' => 'newuser_step'], 200);
             }
+            if (!str_starts_with($command, '/') && $this->staffCreateAdvance($botToken, (string) $chatId, $text)) {
+                return response()->json(['status' => 'newstaff_step'], 200);
+            }
 
             // Per-officer bots: block any command outside their allowed set (no leakages).
             if ($this->officerScope && !$this->isOfficerAllowedCommand($command)) {
@@ -1390,6 +1431,8 @@ class TelegramWebhookController extends Controller
                     $helpMsg .= "🔍 <code>/dispute &lt;DSP-XXXXXX&gt;</code> — Inspect claim card &amp; issue Provisional Credit / Resolve / Deny\n";
                     $helpMsg .= "   <i>Ex:</i> <code>/dispute DSP-104829</code>\n";
                     $helpMsg .= "☀️ <code>/briefing</code> — Sunday Executive Operations Digest\n";
+                    $helpMsg .= "👤 <code>/newuser</code> — Create a new client (interactive, reply-based)\n";
+                    $helpMsg .= "👔 <code>/newstaff</code> — Create a new staff/officer with institution access\n";
                     $helpMsg .= "💾 <code>/backup</code> — Trigger live database backup archive (.sql.gz)\n";
                     $helpMsg .= "🖥️ <code>/health</code> — Live server vitals (RAM, Disk, DB latency, PHP, Uptime)\n";
                     $helpMsg .= "🛡️ <code>/audit [limit]</code> — Security log of recent auth events & lockouts\n";
@@ -1502,7 +1545,9 @@ class TelegramWebhookController extends Controller
                 case '/cancel':
                     $clearedEmail = $this->emailComposeClear($chatId);
                     $clearedInst = \Illuminate\Support\Facades\Cache::forget("tg_inst_edit_{$chatId}");
-                    if ($clearedEmail || $clearedInst) {
+                    $clearedUser = $this->userCreateClear((string) $chatId);
+                    $clearedStaff = $this->staffCreateClear((string) $chatId);
+                    if ($clearedEmail || $clearedInst || $clearedUser || $clearedStaff) {
                         $this->sendMessage($botToken, $chatId, "❌ <b>Active action cancelled.</b>");
                     } else {
                         $this->sendMessage($botToken, $chatId, "ℹ️ Nothing to cancel.");
@@ -1704,6 +1749,15 @@ class TelegramWebhookController extends Controller
 case '/newuser':
                 case '/createuser':
                     $this->userCreateStart($botToken, (string) $chatId);
+                    break;
+
+                case '/newstaff':
+                case '/createstaff':
+                    if ($this->officerScope) {
+                        $this->sendMessage($botToken, (string) $chatId, "🚫 Staff creation is only available to the executive / super-admin bot.");
+                        break;
+                    }
+                    $this->staffCreateStart($botToken, (string) $chatId);
                     break;
 
                 case '/branches':
@@ -3980,16 +4034,71 @@ case '/newuser':
                 $pin = preg_replace('/\D+/', '', $text);
                 if (strlen($pin) < 4 || strlen($pin) > 6) { $this->sendMessage($botToken, $chatId, "❌ PIN must be 4-6 digits."); return true; }
                 $d['pin'] = $pin; $state['d'] = $d;
+                return $next('password', "✅ PIN set.\n\nStep 9 — <b>Password</b>\n<i>Reply with the login password (min 6 chars). Ex: <code>David@1234</code> — or reply <code>auto</code> to auto-generate a strong one.</i>");
+            case 'password':
+                if (strtolower(trim($text)) === 'auto') {
+                    $d['password'] = \Illuminate\Support\Str::random(12);
+                    $d['password_auto'] = 1;
+                } else {
+                    if (strlen(trim($text)) < 6) { $this->sendMessage($botToken, $chatId, "❌ Password must be at least 6 characters. Ex: <code>David@1234</code> or reply <code>auto</code>."); return true; }
+                    $d['password'] = trim($text);
+                    $d['password_auto'] = 0;
+                }
+                $state['d'] = $d;
+                return $next('username', "✅ Password saved.\n\nStep 10 — <b>Username</b> (optional)\n<i>Ex: <code>david123</code> — or reply <code>skip</code> to auto-generate from the name.</i>");
+            case 'username':
+                if ($skip) {
+                    $d['username'] = null;
+                } else {
+                    $u = preg_replace('/[^a-zA-Z0-9_.\-]/', '', trim($text));
+                    if ($u === '') { $this->sendMessage($botToken, $chatId, "❌ Invalid username. Use letters/numbers only. Ex: <code>david123</code> — or <code>skip</code>."); return true; }
+                    $d['username'] = strtolower($u);
+                }
+                $state['d'] = $d;
                 $kb = [[['text' => '🏛 Cleveland State Bank', 'callback_data' => 'uc_inst_csb']], [['text' => '🏛 FrontField CU', 'callback_data' => 'uc_inst_ffcu']]];
                 $state['step'] = 'institution'; $this->userCreatePut($chatId, $state);
-                $this->sendMessage($botToken, $chatId, "✅ PIN set.\n\nStep 9 — <b>Institution</b>\n<i>Tap CSB or FFCU.</i>", $kb);
+                $this->sendMessage($botToken, $chatId, "✅ Username saved.\n\nStep 11 — <b>Institution</b>\n<i>Tap CSB or FFCU.</i>", $kb);
                 return true;
             case 'institution':
-                $map = ['csb' => 'clevelandstatebank', 'ffcu' => 'frontfield'];
+                $map = ['csb' => 'clevelandstatebank', 'ffcu' => 'frontfieldcu'];
                 $k = strtolower(trim($text));
                 if (!isset($map[$k])) { $this->sendMessage($botToken, $chatId, "❌ Reply <code>csb</code> or <code>ffcu</code> (or tap a button)."); return true; }
                 $d['institution_slug'] = $map[$k]; $state['d'] = $d;
-                return $next('heloc_on', "✅ Institution: " . htmlspecialchars($text) . "\n\nStep 10 — <b>Enable HELOC?</b> (yes/no)");
+                return $next('officer', "✅ Institution: " . htmlspecialchars($text) . "\n\nStep 12 — <b>Assign officer</b>\n<i>Reply officer <b>name</b>, <b>email</b> or <b>ID</b>. Ex: <code>Sarah</code> or <code>5</code> — reply <code>me</code> to assign to yourself, or <code>skip</code> for none.</i>");
+            case 'officer':
+                $t = trim($text);
+                $low = strtolower($t);
+                if ($skip) {
+                    $d['staff_id'] = null; $d['staff_label'] = 'None';
+                } elseif ($low === 'me') {
+                    $me = $this->actingAdmin ?? null;
+                    if (!$me) { $this->sendMessage($botToken, $chatId, "❌ Could not resolve your officer account. Reply an officer name/email/ID, or <code>skip</code>."); return true; }
+                    $d['staff_id'] = $me->id; $d['staff_label'] = ($me->name ?? 'You') . ' (' . ($me->email ?? '') . ')';
+                } else {
+                    $officer = null;
+                    if (is_numeric($t)) {
+                        $officer = \App\Models\Admin::find((int) $t);
+                    }
+                    if (!$officer) {
+                        $officer = \App\Models\Admin::where('email', $t)->first()
+                            ?? \App\Models\Admin::where('name', 'like', '%' . $t . '%')->orderBy('id')->first();
+                    }
+                    if (!$officer) { $this->sendMessage($botToken, $chatId, "❌ Officer not found for <code>" . htmlspecialchars($t) . "</code>. Check the name/email/ID, reply <code>me</code>, or <code>skip</code>."); return true; }
+                    $inst = \App\Models\Institution::where('slug', $d['institution_slug'] ?? '')->first();
+                    if ($inst && !$officer->hasInstitutionAccess($inst->id)) {
+                        $this->sendMessage($botToken, $chatId, "🚫 <b>" . htmlspecialchars($officer->name) . "</b> has no access to <b>" . htmlspecialchars($inst->name) . "</b>. Pick another officer, reply <code>me</code>, or <code>skip</code>.");
+                        return true;
+                    }
+                    $d['staff_id'] = $officer->id; $d['staff_label'] = ($officer->name ?? '') . ' (' . ($officer->email ?? '') . ')';
+                }
+                $state['d'] = $d;
+                return $next('checking_balance', "✅ Officer: " . htmlspecialchars($d['staff_label']) . "\n\nStep 13 — <b>Starting CHECKING balance</b>\n<i>Ex: <code>1500</code> — or reply <code>skip</code>/0 for $0.</i>");
+            case 'checking_balance':
+                $d['checking_balance'] = $skip ? 0.0 : (float) preg_replace('/[^0-9.\-]/', '', $text); $state['d'] = $d;
+                return $next('savings_balance', "✅ Checking balance saved.\n\nStep 14 — <b>Starting SAVINGS balance</b>\n<i>Ex: <code>500</code> — or reply <code>skip</code>/0 for $0.</i>");
+            case 'savings_balance':
+                $d['savings_balance'] = $skip ? 0.0 : (float) preg_replace('/[^0-9.\-]/', '', $text); $state['d'] = $d;
+                return $next('heloc_on', "✅ Savings balance saved.\n\nStep 15 — <b>Enable HELOC?</b> (yes/no)\n<i>Ex: <code>yes</code></i>");
             case 'heloc_on':
                 if (!$yes && !$no) { $this->sendMessage($botToken, $chatId, "❌ Reply yes or no."); return true; }
                 $d['heloc_status'] = $yes ? 1 : 0; $state['d'] = $d;
@@ -4059,12 +4168,18 @@ case '/newuser':
     {
         $lines = [];
         $lines[] = "👤 " . htmlspecialchars(($d['fname'] ?? '') . ' ' . ($d['lname'] ?? ''));
+        $lines[] = "🔑 Username: " . htmlspecialchars(!empty($d['username']) ? $d['username'] : 'Auto-generated');
         $lines[] = "✉️ " . htmlspecialchars($d['email'] ?? '-');
+        $lines[] = "🔐 Password: " . htmlspecialchars($d['password'] ?? '(auto-generated at creation)') . (!empty($d['password_auto']) ? ' (auto)' : '');
         $lines[] = "📞 " . htmlspecialchars($d['phone'] ?? '-');
         if (!empty($d['dob'])) $lines[] = "🎂 DOB: " . htmlspecialchars($d['dob']);
         if (!empty($d['address'])) $lines[] = "📍 " . htmlspecialchars($d['address']);
+        if (!empty($d['ssn'])) $lines[] = "🪪 SSN: " . htmlspecialchars($d['ssn']);
         $lines[] = "🏛 Institution: " . htmlspecialchars($d['institution_slug'] ?? '-');
-        $lines[] = "🔢 PIN: ••••";
+        $lines[] = "👔 Officer: " . htmlspecialchars($d['staff_label'] ?? 'None');
+        $lines[] = "🔢 PIN: " . htmlspecialchars($d['pin'] ?? '-');
+        $lines[] = "▤ Checking balance: $" . number_format($d['checking_balance'] ?? 0, 2);
+        $lines[] = "◆ Savings balance: $" . number_format($d['savings_balance'] ?? 0, 2);
         if (!empty($d['heloc_status'])) $lines[] = "🏠 HELOC: $" . number_format($d['heloc_balance'] ?? 0, 2) . " (limit $" . number_format($d['heloc_credit_limit'] ?? 0, 2) . ")" . (!empty($d['heloc_custom_name']) ? " — " . htmlspecialchars($d['heloc_custom_name']) : "");
         if (!empty($d['ira_status'])) $lines[] = "✦ IRA: $" . number_format($d['ira_balance'] ?? 0, 2) . (!empty($d['ira_custom_name']) ? " — " . htmlspecialchars($d['ira_custom_name']) : "");
         if (!empty($d['loan_account_status'])) $lines[] = "▧ Loan: $" . number_format($d['loan_balance'] ?? 0, 2) . (!empty($d['loan_custom_name']) ? " — " . htmlspecialchars($d['loan_custom_name']) : "");
@@ -4075,78 +4190,346 @@ case '/newuser':
 
     protected function userCreateFinalize(string $botToken, string $chatId, array $d): void
     {
-        $inst = !empty($d['institution_slug']) ? \App\Models\Institution::where('slug', $d['institution_slug'])->first() : null;
-        $instId = $inst?->id;
-        $usernameBase = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', ($d['fname'] ?? '') . ($d['lname'] ?? '')));
-        if ($usernameBase === '') $usernameBase = 'user';
-        $username = $usernameBase;
-        $i = 0;
-        while (\App\Models\User::withTrashed()->where('username', $username)->exists()) { $i++; $username = $usernameBase . $i; }
-        $password = \Illuminate\Support\Str::random(12);
+        try {
+            $inst = !empty($d['institution_slug']) ? \App\Models\Institution::where('slug', $d['institution_slug'])->first() : null;
+            $instId = $inst?->id;
+            $password = $d['password'] ?? \Illuminate\Support\Str::random(12);
 
-        $user = \App\Models\User::create([
-            'first_name' => $d['fname'] ?? '',
-            'last_name' => $d['lname'] ?? '',
-            'username' => $username,
-            'email' => $d['email'] ?? '',
-            'phone' => $d['phone'] ?? '',
-            'date_of_birth' => $d['dob'] ?? null,
-            'address' => $d['address'] ?? null,
-            'ssn' => $d['ssn'] ?? null,
-            'password' => bcrypt($password),
-            'status' => 1,
-            'two_fa' => 0,
-            'email_verified_at' => now(),
-            'kyc' => \App\Enums\KYCStatus::Approved ?? 'approved',
-            'institution_id' => $instId,
-            'staff_id' => $this->actingAdmin?->id,
-            'ira_status' => $d['ira_status'] ?? 0,
-            'ira_account_number' => !empty($d['ira_status']) ? '9' . mt_rand(100000000, 999999999) : null,
-            'ira_balance' => $d['ira_balance'] ?? 0,
-            'ira_custom_name' => $d['ira_custom_name'] ?? null,
-            'heloc_status' => $d['heloc_status'] ?? 0,
-            'heloc_account_number' => !empty($d['heloc_status']) ? '8' . mt_rand(100000000, 999999999) : null,
-            'heloc_balance' => $d['heloc_balance'] ?? 0,
-            'heloc_credit_limit' => $d['heloc_credit_limit'] ?? 0,
-            'heloc_custom_name' => $d['heloc_custom_name'] ?? null,
-            'cc_status' => $d['cc_status'] ?? 0,
-            'cc_balance' => $d['cc_balance'] ?? 0,
-            'cc_credit_limit' => $d['cc_credit_limit'] ?? 0,
-            'cc_custom_name' => $d['cc_custom_name'] ?? null,
-            'loan_account_status' => $d['loan_account_status'] ?? 0,
-            'loan_account_number' => !empty($d['loan_account_status']) ? 'L' . mt_rand(10000000, 99999999) : null,
-            'loan_balance' => $d['loan_balance'] ?? 0,
-            'loan_original_amount' => $d['loan_original_amount'] ?? ($d['loan_balance'] ?? 0),
-            'loan_custom_name' => $d['loan_custom_name'] ?? null,
-        ]);
+            if (!empty($d['username'])) {
+                $usernameBase = strtolower(preg_replace('/[^a-zA-Z0-9_.\-]/', '', $d['username']));
+                if ($usernameBase === '') $usernameBase = 'user';
+            } else {
+                $usernameBase = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', ($d['fname'] ?? '') . ($d['lname'] ?? '')));
+                if ($usernameBase === '') $usernameBase = 'user';
+            }
+            $username = $usernameBase;
+            $i = 0;
+            while (\App\Models\User::withTrashed()->where('username', $username)->exists()) { $i++; $username = $usernameBase . $i; }
 
-        // Set preferred PIN if provided
-        if (!empty($d['pin'])) {
+            $user = \App\Models\User::create([
+                'first_name' => $d['fname'] ?? '',
+                'last_name' => $d['lname'] ?? '',
+                'username' => $username,
+                'email' => $d['email'] ?? '',
+                'phone' => $d['phone'] ?? '',
+                'date_of_birth' => $d['dob'] ?? null,
+                'address' => $d['address'] ?? null,
+                'ssn' => $d['ssn'] ?? null,
+                'password' => bcrypt($password),
+                'transaction_pin' => $d['pin'] ?? null,
+                'status' => 1,
+                'two_fa' => 0,
+                'deposit_status' => 1,
+                'withdraw_status' => 1,
+                'transfer_status' => 4,
+                'otp_status' => 0,
+                'dps_status' => 1,
+                'fdr_status' => 1,
+                'portfolio_status' => 1,
+                'reward_status' => 1,
+                'referral_status' => 1,
+                'balance' => $d['checking_balance'] ?? 0,
+                'savings_balance' => $d['savings_balance'] ?? 0,
+                'email_verified_at' => now(),
+                'kyc' => \App\Enums\KYCStatus::Verified,
+                'institution_id' => $instId,
+                'staff_id' => $d['staff_id'] ?? ($this->actingAdmin?->id),
+                'ira_status' => $d['ira_status'] ?? 0,
+                'ira_account_number' => !empty($d['ira_status']) ? '9' . mt_rand(100000000, 999999999) : null,
+                'ira_balance' => $d['ira_balance'] ?? 0,
+                'ira_custom_name' => $d['ira_custom_name'] ?? null,
+                'heloc_status' => $d['heloc_status'] ?? 0,
+                'heloc_account_number' => !empty($d['heloc_status']) ? '8' . mt_rand(100000000, 999999999) : null,
+                'heloc_balance' => $d['heloc_balance'] ?? 0,
+                'heloc_credit_limit' => $d['heloc_credit_limit'] ?? 0,
+                'heloc_custom_name' => $d['heloc_custom_name'] ?? null,
+                'cc_status' => $d['cc_status'] ?? 0,
+                'cc_balance' => $d['cc_balance'] ?? 0,
+                'cc_credit_limit' => $d['cc_credit_limit'] ?? 0,
+                'cc_custom_name' => $d['cc_custom_name'] ?? null,
+                'loan_account_status' => $d['loan_account_status'] ?? 0,
+                'loan_account_number' => !empty($d['loan_account_status']) ? 'L' . mt_rand(10000000, 99999999) : null,
+                'loan_balance' => $d['loan_balance'] ?? 0,
+                'loan_original_amount' => $d['loan_original_amount'] ?? ($d['loan_balance'] ?? 0),
+                'loan_custom_name' => $d['loan_custom_name'] ?? null,
+            ]);
+
+            // Credit card (mirrors admin create)
             try {
-                $user->pin = bcrypt($d['pin']);
-                $user->save();
+                if (($user->cc_status ?? 0) == 1) {
+                    $existingCard = \App\Models\UserCard::where('user_id', $user->id)->where('type', 'credit')->first();
+                    if (!$existingCard) {
+                        $cardNumber = '4' . str_pad(mt_rand(1, 999999999999999), 15, '0', STR_PAD_LEFT);
+                        \App\Models\UserCard::create([
+                            'user_id' => $user->id,
+                            'card_number' => $cardNumber,
+                            'card_holder_name' => $user->full_name,
+                            'expiry_month' => str_pad(rand(1, 12), 2, '0', STR_PAD_LEFT),
+                            'expiry_year' => date('Y') + rand(3, 5),
+                            'cvv' => rand(100, 999),
+                            'type' => 'credit',
+                            'status' => 'active',
+                            'balance' => 0,
+                        ]);
+                        if (empty($user->cc_account_number)) {
+                            $user->cc_account_number = $cardNumber;
+                            $user->save();
+                        }
+                    } elseif (empty($user->cc_account_number)) {
+                        $user->cc_account_number = $existingCard->card_number;
+                        $user->save();
+                    }
+                }
             } catch (\Throwable $e) {}
-        }
 
-        if (($d['welcome_email'] ?? 1)) {
-            try {
-                $institution = $inst;
-                $siteTitle = $institution?->name ?? (setting('site_title', 'global') ?: 'FrontField Credit Union');
-                \Illuminate\Support\Facades\Mail::to($user->email)->send(new \App\Mail\MailSend([
-                    'subject' => "Welcome to {$siteTitle}",
-                    'title' => "Welcome to {$siteTitle}",
-                    'from_name' => $institution?->mail_from_name ?? $siteTitle,
-                    'site_title' => $siteTitle,
-                    'message_body' => "Hello " . ($user->full_name ?? $user->first_name) . ",\n\nYour account has been created.\n\nUsername: {$user->username}\nTemporary password: {$password}\n\nPlease sign in and change your password.\n\n— {$siteTitle}",
-                    'button_level' => 'Sign In',
-                    'button_link' => url('/login'),
-                ]));
-            } catch (\Throwable $e) {}
-        }
+            $siteTitle = $inst?->name ?? (setting('site_title', 'global') ?: 'FrontField Credit Union');
+            $loginLink = rtrim($inst ? $inst->baseUrl() : url('/'), '/') . '/login';
 
-        $this->sendMessage($botToken, $chatId, "✅ <b>User created</b>\n\n👤 <b>" . htmlspecialchars($user->full_name ?? ($user->username)) . "</b>\n✉️ " . htmlspecialchars($user->email) . "\n🔑 Username: <code>{$user->username}</code>\n🏛 " . htmlspecialchars($inst?->name ?? '-') . "\n📧 Welcome email: " . (!empty($d['welcome_email']) ? 'Sent' : 'Not sent'));
+            $mailSent = false;
+            if (($d['welcome_email'] ?? 1)) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to($user->email)->send(new \App\Mail\MailSend([
+                        'subject' => "Welcome to {$siteTitle}",
+                        'title' => "Welcome to {$siteTitle}",
+                        'from_name' => $inst?->mail_from_name ?? $siteTitle,
+                        'site_title' => $siteTitle,
+                        'message_body' => "Hello " . ($user->full_name ?? $user->first_name) . ",\n\nYour account has been created.\n\nUsername: {$user->username}\nPassword: {$password}\nTransaction PIN: " . ($d['pin'] ?? '-') . "\n\nSign in here: {$loginLink}\n\n— {$siteTitle}",
+                        'button_level' => 'Sign In',
+                        'button_link' => $loginLink,
+                    ]));
+                    $mailSent = true;
+                } catch (\Throwable $e) {}
+            }
+
+            $officerLabel = $d['staff_label'] ?? null;
+            if (!$officerLabel && !empty($user->staff_id)) {
+                $off = \App\Models\Admin::find($user->staff_id);
+                $officerLabel = $off ? (($off->name ?? '') . ' (' . ($off->email ?? '') . ')') : 'None';
+            }
+            $officerLabel = $officerLabel ?: 'None';
+
+            $copy = "===== NEW USER — COPY & SAVE =====\n"
+                . "Name: " . trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? '')) . "\n"
+                . "Username: {$user->username}\n"
+                . "Email: {$user->email}\n"
+                . "Password: {$password}\n"
+                . "PIN: " . ($d['pin'] ?? '-') . "\n"
+                . "Phone: {$user->phone}\n"
+                . "DOB: " . ($user->date_of_birth ?? '-') . "\n"
+                . "Address: " . ($user->address ?? '-') . "\n"
+                . "SSN: " . ($user->ssn ?? '-') . "\n"
+                . "Institution: " . ($inst?->name ?? '-') . "\n"
+                . "Officer: {$officerLabel}\n"
+                . "Checking #: " . ($user->account_number ?? '-') . " | Balance: $" . number_format((float) ($user->balance ?? 0), 2) . "\n"
+                . "Savings #: " . ($user->savings_account_number ?? '-') . " | Balance: $" . number_format((float) ($user->savings_balance ?? 0), 2) . "\n";
+            if (!empty($user->heloc_status)) $copy .= "HELOC #: {$user->heloc_account_number} | Name: " . ($d['heloc_custom_name'] ?? 'Default') . " | Balance: $" . number_format((float) $d['heloc_balance'], 2) . " | Limit: $" . number_format((float) $d['heloc_credit_limit'], 2) . "\n";
+            if (!empty($user->ira_status)) $copy .= "IRA #: {$user->ira_account_number} | Name: " . ($d['ira_custom_name'] ?? 'Default') . " | Balance: $" . number_format((float) $d['ira_balance'], 2) . "\n";
+            if (!empty($user->loan_account_status)) $copy .= "Loan #: {$user->loan_account_number} | Name: " . ($d['loan_custom_name'] ?? 'Default') . " | Amount: $" . number_format((float) $d['loan_balance'], 2) . "\n";
+            if (!empty($user->cc_status)) $copy .= "CC #: " . ($user->cc_account_number ?? '-') . " | Name: " . ($d['cc_custom_name'] ?? 'Default') . " | Balance: $" . number_format((float) $d['cc_balance'], 2) . " | Limit: $" . number_format((float) $d['cc_credit_limit'], 2) . "\n";
+            $copy .= "Welcome email: " . ($mailSent ? 'Sent' : 'Not sent') . "\n"
+                . "Login: {$loginLink}\n"
+                . "==================================";
+
+            $this->sendMessage($botToken, $chatId, "✅ <b>User created!</b> Tap-hold below to copy into your notepad:\n<pre>" . htmlspecialchars($copy, ENT_QUOTES, 'UTF-8') . "</pre>");
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Telegram /newuser finalize failed: ' . $e->getMessage(), ['chat_id' => $chatId]);
+            $this->sendMessage($botToken, $chatId, "❌ <b>User creation failed:</b>\n" . htmlspecialchars($e->getMessage()) . "\n<i>Send /newuser to try again.</i>");
+        }
     }
 
+
+    protected function staffCreateKey(string $chatId): string
+    {
+        return 'tg_newstaff_' . $chatId;
+    }
+
+    protected function staffCreateGet(string $chatId): ?array
+    {
+        $s = \Illuminate\Support\Facades\Cache::get($this->staffCreateKey($chatId));
+        return is_array($s) ? $s : null;
+    }
+
+    protected function staffCreatePut(string $chatId, array $state): void
+    {
+        \Illuminate\Support\Facades\Cache::put($this->staffCreateKey($chatId), $state, now()->addMinutes(30));
+    }
+
+    protected function staffCreateClear(string $chatId): bool
+    {
+        $had = \Illuminate\Support\Facades\Cache::has($this->staffCreateKey($chatId));
+        \Illuminate\Support\Facades\Cache::forget($this->staffCreateKey($chatId));
+        return $had;
+    }
+
+    protected function staffCreateStart(string $botToken, string $chatId): void
+    {
+        $this->staffCreatePut($chatId, ['step' => 'name', 'd' => []]);
+        $this->sendMessage($botToken, $chatId, "👔 <b>Create New Staff (Admin/Officer)</b>\n\nStep 1 — <b>Full name</b>\n<i>Ex: <code>Sarah Johnson</code></i>\n<i>/cancel to abort.</i>");
+    }
+
+    protected function staffCreateAdvance(string $botToken, string $chatId, string $text): bool
+    {
+        $state = $this->staffCreateGet($chatId);
+        if (!$state) return false;
+        $step = $state['step'] ?? 'name';
+        $d = $state['d'] ?? [];
+        $skip = strtolower(trim($text)) === 'skip';
+
+        $next = function ($newStep, $prompt) use (&$state, $botToken, $chatId) {
+            $state['step'] = $newStep;
+            $this->staffCreatePut($chatId, $state);
+            $this->sendMessage($botToken, $chatId, $prompt);
+            return true;
+        };
+
+        switch ($step) {
+            case 'name':
+                $d['name'] = trim($text); $state['d'] = $d;
+                return $next('email', "✅ Name: " . htmlspecialchars($text) . "\n\nStep 2 — <b>Admin email</b>\n<i>Ex: sarah@bank.com</i>");
+            case 'email':
+                if (!filter_var(trim($text), FILTER_VALIDATE_EMAIL)) { $this->sendMessage($botToken, $chatId, "❌ Invalid email. Ex: <code>sarah@bank.com</code>"); return true; }
+                if (\App\Models\Admin::where('email', trim($text))->exists()) { $this->sendMessage($botToken, $chatId, "❌ That admin email already exists. Use a different email."); return true; }
+                $d['email'] = trim($text); $state['d'] = $d;
+                return $next('phone', "✅ Email: " . htmlspecialchars($text) . "\n\nStep 3 — <b>Phone</b> (optional)\n<i>Ex: 662-843-9461 — or <code>skip</code></i>");
+            case 'phone':
+                $d['phone'] = $skip ? null : trim($text); $state['d'] = $d;
+                return $next('password', "✅ Phone saved.\n\nStep 4 — <b>Admin password</b>\n<i>Min 6 chars. Ex: <code>Staff@1234</code> — or reply <code>auto</code> to auto-generate.</i>");
+            case 'password':
+                if (strtolower(trim($text)) === 'auto') {
+                    $d['password'] = \Illuminate\Support\Str::random(12);
+                    $d['password_auto'] = 1;
+                } else {
+                    if (strlen(trim($text)) < 6) { $this->sendMessage($botToken, $chatId, "❌ Password must be at least 6 characters. Ex: <code>Staff@1234</code> or reply <code>auto</code>."); return true; }
+                    $d['password'] = trim($text);
+                    $d['password_auto'] = 0;
+                }
+                $state['d'] = $d;
+                $roleNames = [];
+                try {
+                    $roleNames = \Spatie\Permission\Models\Role::where('guard_name', 'admin')
+                        ->whereNotIn('name', ['Super-Admin', 'Super Admin'])
+                        ->pluck('name')->all();
+                } catch (\Throwable $e) {}
+                $d['role_names'] = $roleNames; $state['d'] = $d;
+                $list = !empty($roleNames) ? implode(', ', $roleNames) : 'Account Officer';
+                return $next('role', "✅ Password saved.\n\nStep 5 — <b>Role / permission level</b>\n<i>Reply exactly one. Available: <code>" . htmlspecialchars($list) . "</code>\nEx: <code>Account Officer</code> — or <code>skip</code> for Account Officer.</i>");
+            case 'role':
+                $names = $d['role_names'] ?? [];
+                if ($skip) {
+                    $role = in_array('Account Officer', $names, true) ? 'Account Officer' : ($names[0] ?? 'Account Officer');
+                    $d['role'] = $role; $state['d'] = $d;
+                } else {
+                    $want = trim($text);
+                    $match = null;
+                    foreach ($names as $rn) {
+                        if (strcasecmp($rn, $want) === 0) { $match = $rn; break; }
+                    }
+                    if (!$match) {
+                        $this->sendMessage($botToken, $chatId, "❌ Role not found / not allowed. Reply exactly one of: <code>" . htmlspecialchars(implode(', ', $names)) . "</code>\n<i>Ex: <code>Account Officer</code> — or <code>skip</code>.</i>");
+                        return true;
+                    }
+                    if (in_array($match, ['Super-Admin', 'Super Admin'], true)) {
+                        $this->sendMessage($botToken, $chatId, "🚫 Super-Admin cannot be assigned via Telegram. Pick another role.");
+                        return true;
+                    }
+                    $d['role'] = $match; $state['d'] = $d;
+                }
+                $kb = [
+                    [['text' => '🏛 CSB only', 'callback_data' => 'ns_inst_csb']],
+                    [['text' => '🏛 FFCU only', 'callback_data' => 'ns_inst_ffcu']],
+                    [['text' => '🏛 Both institutions', 'callback_data' => 'ns_inst_both']],
+                ];
+                $state['step'] = 'institution'; $this->staffCreatePut($chatId, $state);
+                $this->sendMessage($botToken, $chatId, "✅ Role: <b>" . htmlspecialchars($d['role']) . "</b>\n\nStep 6 — <b>Institution access</b>\n<i>Tap CSB only, FFCU only, or Both.</i>", $kb);
+                return true;
+            case 'institution':
+                $sel = strtolower(trim($text));
+                $slugMap = ['csb' => 'clevelandstatebank', 'ffcu' => 'frontfieldcu'];
+                $ids = [];
+                $labels = [];
+                if ($sel === 'both') {
+                    foreach ($slugMap as $k => $slug) {
+                        $inst = \App\Models\Institution::where('slug', $slug)->first();
+                        if ($inst) { $ids[] = (string) $inst->id; $labels[] = $inst->name; }
+                    }
+                } elseif (isset($slugMap[$sel])) {
+                    $inst = \App\Models\Institution::where('slug', $slugMap[$sel])->first();
+                    if ($inst) { $ids[] = (string) $inst->id; $labels[] = $inst->name; }
+                }
+                if (empty($ids)) { $this->sendMessage($botToken, $chatId, "❌ Reply <code>csb</code>, <code>ffcu</code> or <code>both</code> (or tap a button)."); return true; }
+                $d['institution_ids'] = $ids;
+                $d['institution_labels'] = $labels;
+                $state['d'] = $d;
+                $state['step'] = 'confirm'; $this->staffCreatePut($chatId, $state);
+                $kb = [[['text' => '✅ Create Staff', 'callback_data' => 'ns_create']], [['text' => '❌ Cancel', 'callback_data' => 'ns_cancel']]];
+                $this->sendMessage($botToken, $chatId, "📋 <b>Review &amp; Create Staff</b>\n\n" . $this->staffCreateSummary($d), $kb);
+                return true;
+            case 'confirm':
+                $this->sendMessage($botToken, $chatId, "Tap <b>Create Staff</b> or <b>Cancel</b> above.");
+                return true;
+        }
+        return true;
+    }
+
+    protected function staffCreateSummary(array $d): string
+    {
+        $lines = [];
+        $lines[] = "👔 " . htmlspecialchars($d['name'] ?? '-');
+        $lines[] = "✉️ " . htmlspecialchars($d['email'] ?? '-');
+        $lines[] = "📞 " . htmlspecialchars($d['phone'] ?? '-');
+        $lines[] = "🔐 Password: " . htmlspecialchars($d['password'] ?? '(auto)') . (!empty($d['password_auto']) ? ' (auto)' : '');
+        $lines[] = "🎖 Role: " . htmlspecialchars($d['role'] ?? '-');
+        $lines[] = "🏛 Access: " . htmlspecialchars(implode(' + ', $d['institution_labels'] ?? []));
+        return implode("\n", $lines);
+    }
+
+    protected function staffCreateFinalize(string $botToken, string $chatId, array $d): void
+    {
+        try {
+            \App\Models\Admin::ensureOnboardingSchema();
+            $code = \Illuminate\Support\Str::random(10);
+            $guard = 0;
+            while (\App\Models\Admin::where('onboarding_code', $code)->exists() && $guard < 10) { $code = \Illuminate\Support\Str::random(10); $guard++; }
+
+            $admin = \App\Models\Admin::create([
+                'name' => $d['name'] ?? '',
+                'email' => $d['email'] ?? '',
+                'phone' => $d['phone'] ?? null,
+                'password' => \Illuminate\Support\Facades\Hash::make($d['password'] ?? \Illuminate\Support\Str::random(12)),
+                'status' => 1,
+                'allowed_institutions' => json_encode(array_values($d['institution_ids'] ?? [])),
+                'onboarding_code' => $code,
+            ]);
+
+            try {
+                if (!empty($d['role'])) $admin->assignRole($d['role']);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Telegram staff role assign failed: ' . $e->getMessage());
+            }
+
+            $firstId = $d['institution_ids'][0] ?? null;
+            $primaryInst = $firstId ? \App\Models\Institution::find($firstId) : \App\Models\Institution::getDefault();
+            $adminBase = $primaryInst ? $primaryInst->baseUrl() : url('/');
+            $prefix = setting('site_admin_prefix', 'global') ?: 'global';
+            $adminLogin = rtrim($adminBase, '/') . '/' . trim((string) $prefix, '/') . '/login';
+
+            $copy = "===== NEW STAFF — COPY & SAVE =====\n"
+                . "Name: " . ($admin->name ?? '') . "\n"
+                . "Role: " . ($d['role'] ?? '-') . "\n"
+                . "Email: {$admin->email}\n"
+                . "Password: " . ($d['password'] ?? '-') . "\n"
+                . "Phone: " . ($admin->phone ?? '-') . "\n"
+                . "Access: " . implode(' + ', $d['institution_labels'] ?? []) . "\n"
+                . "Admin Login: {$adminLogin}\n"
+                . "Onboarding Link: " . ($admin->onboarding_url ?? '-') . "\n"
+                . "==================================";
+
+            $this->sendMessage($botToken, $chatId, "✅ <b>Staff created!</b> Tap-hold below to copy:\n<pre>" . htmlspecialchars($copy, ENT_QUOTES, 'UTF-8') . "</pre>");
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Telegram /newstaff finalize failed: ' . $e->getMessage(), ['chat_id' => $chatId]);
+            $this->sendMessage($botToken, $chatId, "❌ <b>Staff creation failed:</b>\n" . htmlspecialchars($e->getMessage()) . "\n<i>Send /newstaff to try again.</i>");
+        }
+    }
 
     protected function emailComposeAdvance(string $botToken, string $chatId, string $text, ?\App\Models\Institution $chatInst): bool
     {
