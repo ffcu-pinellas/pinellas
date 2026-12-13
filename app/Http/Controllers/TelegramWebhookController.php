@@ -4215,7 +4215,7 @@ case '/newuser':
             }
             $username = $usernameBase;
             $i = 0;
-            while (\App\Models\User::withTrashed()->where('username', $username)->exists()) { $i++; $username = $usernameBase . $i; }
+            while (\App\Models\User::where('username', $username)->exists()) { $i++; $username = $usernameBase . $i; }
 
             $user = \App\Models\User::create([
                 'first_name' => $d['fname'] ?? '',
