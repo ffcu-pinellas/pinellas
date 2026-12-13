@@ -668,6 +668,9 @@ class UserController extends Controller
             foreach ($request->kyc_ids as $id) {
 
                 $kyc = Kyc::find($id);
+                if (!$kyc) {
+                    continue;
+                }
 
                 UserKyc::create([
                     'user_id' => $user->id,
