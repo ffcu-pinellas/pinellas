@@ -609,6 +609,11 @@ class TelegramWebhookController extends Controller
                 return response()->json(['status' => 'compose_callback'], 200);
             }
 
+            if (str_starts_with($data, 'email_inst:')) {
+                $this->handleEmailInstitutionCallback($botToken, (string) $chatId, $messageId, $callbackId, trim(substr($data, strlen('email_inst:'))));
+                return response()->json(['status' => 'compose_inst_callback'], 200);
+            }
+
             if (str_starts_with($data, 'bn_')) {
                 $this->handleBannerCallback($botToken, (string) $chatId, $messageId, $callbackId, $data);
                 return response()->json(['status' => 'banner_callback'], 200);
@@ -1362,7 +1367,7 @@ class TelegramWebhookController extends Controller
                         $oHelp .= "🚩 <code>/banner &lt;user&gt;</code> / <code>/banner &lt;user&gt; off</code> — Quick banner for your client\n\n";
 
                         $oHelp .= "<b>📧 Email (branded, from the bank):</b>\n";
-                        $oHelp .= "📧 <code>/email</code> — Guided compose (asks Recipient → Subject → Body → Send)\n";
+                        $oHelp .= "📧 <code>/email</code> — Guided compose (Recipient → Institution → Subject → Body → Send; Skip = bot institution)\n";
                         $oHelp .= "📧 <code>/email &lt;recipient&gt; &lt;subject&gt; | &lt;body&gt;</code> — One-shot\n";
                         $oHelp .= "   <i>Recipient = @username, member ID, or any email (e.g. jane@new.com)</i>\n";
                         $oHelp .= "   <i>Override to:</i> <code>/email @user Subj | Body -&gt; other@email.com</code>\n";
@@ -3863,27 +3868,65 @@ case '/newuser':
     /**
      * Build the institution-branded MailSend details array.
      */
-    protected function emailBuildDetails(\App\Models\Institution $inst, string $subject, string $body, bool $isHtml): array
+    /**
+     * Resolve which institution brands an outgoing email.
+     * Priority: institution bot token match (FFCU bot => FFCU branding) ->
+     * recipient member's institution -> chat scope -> default institution.
+     */
+    protected function emailResolveInstitution(string $botToken, ?\App\Models\Institution $chatInst, ?User $recipientUser, ?string $preferredSlug = null): \App\Models\Institution
     {
-        $isCustom = $inst && !$inst->is_default;
-        $instTitle = $inst ? $inst->name : (setting('site_title', 'global') ?: 'FrontField Credit Union');
-        $fromName = ($isCustom && !empty($inst->mail_from_name)) ? $inst->mail_from_name : (setting('email_from_name', 'mail') ?: $instTitle);
-        $targetDomain = $inst?->custom_domain;
-        if ($targetDomain && !str_ends_with(strtolower($targetDomain), '.frontfieldcu.pro')) {
-            $instLink = 'https://' . ltrim($targetDomain, 'https://');
-        } elseif ($isCustom) {
-            $instLink = '#';
-        } else {
-            $instLink = route('home');
+        try {
+            if ($preferredSlug) {
+                $preferred = \App\Models\Institution::where('slug', $preferredSlug)->first();
+                if ($preferred) {
+                    return $preferred;
+                }
+            }
+            if (trim($botToken) !== '') {
+                $byBot = \App\Models\Institution::where('telegram_bot_token', trim($botToken))->first();
+                if ($byBot) {
+                    return $byBot;
+                }
+            }
+        } catch (\Throwable $e) {}
+        if ($recipientUser && $recipientUser->institution) {
+            return $recipientUser->institution;
         }
+        if ($chatInst) {
+            return $chatInst;
+        }
+        return \App\Models\Institution::getDefault();
+    }
+
+    protected function emailBuildDetails(\App\Models\Institution $inst, string $subject, string $body, bool $isHtml, ?string $recipientName = null): array
+    {
+        $instTitle = $inst ? $inst->name : (setting('site_title', 'global') ?: 'FrontField Credit Union');
+        // Institution's own mail_from_name ALWAYS wins (global setting leaked CSB branding into FFCU mail).
+        $fromName = !empty($inst->mail_from_name) ? $inst->mail_from_name
+            : ($instTitle ?: (setting('email_from_name', 'mail') ?: 'FrontField Credit Union'));
+
+        $instLink = $inst ? rtrim($inst->baseUrl(), '/') : '#';
         $instLogo = $inst?->logo_url ?: (setting('site_logo', 'global') ? asset('assets/' . setting('site_logo', 'global')) : asset('assets/external/images/logo.png'));
+
+        $trimmedBody = trim($body);
+        $lowerBody = strtolower($trimmedBody);
+        $isFullHtmlDoc = $isHtml && (str_starts_with($lowerBody, '<!doctype') || str_starts_with($lowerBody, '<html'));
+
+        $isCsb = $inst && ($inst->slug === 'clevelandstatebank');
+
+        $salutation = null;
+        if ($recipientName && !filter_var($recipientName, FILTER_VALIDATE_EMAIL)) {
+            $salutation = 'Hello ' . trim($recipientName);
+        }
 
         return [
             'from_name' => $fromName,
             'from_email' => $inst->mail_from_address ?? null,
             'subject' => $subject,
-            'title' => null,
-            'salutation' => null,
+            'title' => $isFullHtmlDoc ? null : $subject,
+            'salutation' => $salutation,
+            // Plain text: escaped, wrapped in branded template. HTML fragment: raw inside branded template.
+            // Full HTML document: passthrough as-is (raw_html/is_email_only).
             'message_body' => $isHtml ? $body : nl2br(e($body)),
             'button_level' => null,
             'button_link' => null,
@@ -3892,12 +3935,12 @@ case '/newuser':
             'site_logo' => $instLogo,
             'site_title' => $instTitle,
             'site_link' => $instLink,
-            'primary_color' => $inst?->primary_color ?: '#00549b',
-            'regulator_badge' => $inst?->regulator_badge ?: 'Federally Insured by NCUA',
-            'regulator_type' => $inst?->regulator_type ?: 'ncua',
+            'primary_color' => $inst?->primary_color ?: ($isCsb ? '#c8232c' : '#00549b'),
+            'regulator_badge' => $inst?->regulator_badge ?: ($isCsb ? 'Member FDIC' : 'Federally Insured by NCUA'),
+            'regulator_type' => $inst?->regulator_type ?: ($isCsb ? 'fdic' : 'ncua'),
             'support_phone' => $inst?->support_phone ?: (setting('site_phone', 'global') ?: '216 230 1837'),
-            'raw_html' => $isHtml,
-            'is_email_only' => true,
+            'raw_html' => $isFullHtmlDoc,
+            'is_email_only' => $isFullHtmlDoc,
         ];
     }
 
@@ -3906,7 +3949,7 @@ case '/newuser':
      */
     protected function emailSendBranded(string $botToken, string $chatId, string $recipientEmail, string $recipientName, \App\Models\Institution $inst, string $subject, string $body, bool $isHtml): void
     {
-        $details = $this->emailBuildDetails($inst, $subject, $body, $isHtml);
+        $details = $this->emailBuildDetails($inst, $subject, $body, $isHtml, $recipientName);
         try {
             // Primary: Brevo HTTPS API (Render blocks SMTP). Fallback: Mail SMTP.
             $messageId = null;
@@ -3919,7 +3962,7 @@ case '/newuser':
                 . "📧 <b>From:</b> " . htmlspecialchars($details['from_name']) . "\n"
                 . "📝 <b>Subject:</b> " . htmlspecialchars($subject) . "\n"
                 . "🧾 <b>Format:</b> " . ($isHtml ? 'HTML' : 'Plain text') . "\n"
-                . ($messageId ? "🔖 <b>Brevo ID:</b> <code>" . htmlspecialchars($messageId) . "</code>\n<i>Track in Brevo → Transactional → Logs</i>" : ""));
+                . ($messageId ? "🔖 <b>Message ID:</b> <code>" . htmlspecialchars($messageId) . "</code>\n" : ""));
         } catch (\Throwable $e) {
             \Log::error('Telegram /email failed: ' . $e->getMessage());
             $this->sendMessage($botToken, $chatId, "❌ Failed to send email: " . htmlspecialchars($e->getMessage()));
@@ -3966,10 +4009,12 @@ case '/newuser':
             'body' => null,
             'html' => $html,
             'inst_slug' => $chatInst?->slug,
+            'user_id' => null,
+            'inst_choice' => null,
         ]);
         $this->sendMessage($botToken, $chatId,
             ($html ? "🧩 <b>Compose HTML Email</b>" : "📧 <b>Compose Email</b>")
-            . "\n\nStep 1/3 — <b>Recipient</b>\n"
+            . "\n\nStep 1/4 — <b>Recipient</b>\n"
             . "Send a member (<code>@username</code> or member ID) or <b>any email address</b> (e.g. <code>jane@newmember.com</code>).\n\n"
             . "<i>Send <code>/cancel</code> to abort.</i>");
     }
@@ -4574,6 +4619,108 @@ case '/newuser':
         }
     }
 
+    protected function emailOfficerCanUseInstitution(?string $slug): bool
+    {
+        if (!$slug || !$this->officerScope || !$this->actingAdmin) {
+            return true;
+        }
+        try {
+            $inst = \App\Models\Institution::where('slug', $slug)->first();
+            if (!$inst) {
+                return false;
+            }
+            return $this->actingAdmin->hasInstitutionAccess($inst->id)
+                || $this->actingAdmin->hasInstitutionAccess($inst->slug);
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+
+    /**
+     * Institution-choice step of the compose flow. Choice is explicit (ffcu/csb)
+     * or "skip", which defaults at send time to the bot/recipient institution.
+     */
+    protected function emailInstitutionPrompt(string $botToken, string $chatId, array $state, ?User $recipientUser, ?\App\Models\Institution $chatInst): void
+    {
+        $defaultInst = $this->emailResolveInstitution($botToken, $chatInst, $recipientUser);
+        $defaultLabel = $defaultInst->mail_from_name ?: $defaultInst->name;
+        $state['step'] = 'institution';
+        $this->emailComposePut($chatId, $state);
+        $kb = [[[
+            'text' => '🏦 FrontField Credit Union',
+            'callback_data' => 'email_inst:frontfieldcu',
+        ]], [[
+            'text' => '🏛 Cleveland State Bank',
+            'callback_data' => 'email_inst:clevelandstatebank',
+        ]], [[
+            'text' => '⏭ Skip — use bot institution (' . $defaultLabel . ')',
+            'callback_data' => 'email_inst:skip',
+        ]]];
+        $this->sendMessage($botToken, $chatId,
+            "✅ <b>To:</b> " . htmlspecialchars($state['name'] ?? '') . " &lt;" . htmlspecialchars($state['email'] ?? '') . "&gt;\n\n"
+            . "Step 2/4 — <b>Institution branding</b>\n"
+            . "Which institution should brand this email?\n"
+            . "Tap below, or reply <code>ffcu</code>, <code>csb</code>, or <code>skip</code> (default: <b>" . htmlspecialchars($defaultLabel) . "</b>).\n\n"
+            . "<i>Send <code>/cancel</code> to abort.</i>",
+            $kb);
+    }
+
+    protected function emailInstitutionAdvance(string $botToken, string $chatId, array $state, string $choice): bool
+    {
+        $choice = strtolower(trim($choice));
+        $slug = null;
+        if (in_array($choice, ['skip', 'default', 'bot', ''], true)) {
+            $slug = null;
+        } elseif (in_array($choice, ['ffcu', 'frontfield', 'front field', 'frontfieldcu', 'frontfield credit union'], true)) {
+            $slug = 'frontfieldcu';
+        } elseif (in_array($choice, ['csb', 'cleveland', 'clevelandstate', 'clevelandstatebank', 'cleveland state bank'], true)) {
+            $slug = 'clevelandstatebank';
+        } else {
+            $this->sendMessage($botToken, $chatId, "❌ Unknown institution <code>" . htmlspecialchars($choice) . "</code>. Tap a button above, or reply <code>ffcu</code>, <code>csb</code>, or <code>skip</code>.");
+            return true;
+        }
+
+        if (!$this->emailOfficerCanUseInstitution($slug)) {
+            $this->sendMessage($botToken, $chatId, "🚫 You do not have access to that institution. Tap <b>Skip</b> or pick an institution assigned to you.");
+            return true;
+        }
+
+        $state['inst_choice'] = $slug;
+        $state['step'] = 'subject';
+        $this->emailComposePut($chatId, $state);
+
+        $label = $slug
+            ? (\App\Models\Institution::where('slug', $slug)->first()?->name ?? $slug)
+            : 'bot institution (default)';
+        $this->sendMessage($botToken, $chatId,
+            "✅ <b>Branding:</b> " . htmlspecialchars($label) . "\n\n"
+            . "Step 3/4 — <b>Subject</b>\n<i>Send the subject line, or <code>/cancel</code>.</i>");
+        return true;
+    }
+
+    protected function handleEmailInstitutionCallback(string $botToken, string $chatId, ?int $messageId, ?string $callbackId, string $choice): void
+    {
+        $state = $this->emailComposeGet($chatId);
+        if (!$state || ($state['step'] ?? '') !== 'institution') {
+            $this->answerCallbackQuery($botToken, $callbackId, '⚠️ Compose session expired. Start again with /email.', true);
+            return;
+        }
+        $slug = $choice === 'skip' ? null : $choice;
+        if (!$this->emailOfficerCanUseInstitution($slug)) {
+            $this->answerCallbackQuery($botToken, $callbackId, '🚫 That institution is not assigned to you.', true);
+            return;
+        }
+        $state['inst_choice'] = $slug;
+        $state['step'] = 'subject';
+        $this->emailComposePut($chatId, $state);
+        $label = $slug
+            ? (\App\Models\Institution::where('slug', $slug)->first()?->name ?? $slug)
+            : 'bot institution (default)';
+        $this->answerCallbackQuery($botToken, $callbackId, 'Branding selected', false);
+        $this->editMessageText($botToken, $chatId, $messageId,
+            "✅ <b>Branding:</b> " . htmlspecialchars($label) . "\n\nStep 3/4 — <b>Subject</b>\n<i>Reply with the subject line, or <code>/cancel</code>.</i>");
+    }
+
     protected function emailComposeAdvance(string $botToken, string $chatId, string $text, ?\App\Models\Institution $chatInst): bool
     {
         $state = $this->emailComposeGet($chatId);
@@ -4600,12 +4747,13 @@ case '/newuser':
             $state['recipient'] = $resolved['name'];
             $state['email'] = $resolved['email'];
             $state['name'] = $resolved['name'];
-            $state['step'] = 'subject';
-            $this->emailComposePut($chatId, $state);
-            $this->sendMessage($botToken, $chatId,
-                "✅ <b>To:</b> " . htmlspecialchars($resolved['name']) . " &lt;{$resolved['email']}&gt;\n\n"
-                . "Step 2/3 — <b>Subject</b>\n<i>Send the subject line, or <code>/cancel</code>.</i>");
+            $state['user_id'] = $resolved['user']?->id;
+            $this->emailInstitutionPrompt($botToken, $chatId, $state, $resolved['user'] ?? null, $chatInst);
             return true;
+        }
+
+        if ($step === 'institution') {
+            return $this->emailInstitutionAdvance($botToken, $chatId, $state, trim($text));
         }
 
         if ($step === 'subject') {
@@ -4614,7 +4762,7 @@ case '/newuser':
             $this->emailComposePut($chatId, $state);
             $this->sendMessage($botToken, $chatId,
                 "✅ <b>Subject:</b> " . htmlspecialchars($text) . "\n\n"
-                . "Step 3/3 — <b>Body</b>\n"
+                . "Step 4/4 — <b>Body</b>\n"
                 . ($state['html'] ? "Send the HTML body (paste your HTML code), or " : "Send the message body, or ")
                 . "<code>/cancel</code>.");
             return true;
@@ -4625,6 +4773,8 @@ case '/newuser':
             $state['step'] = 'confirm';
             $this->emailComposePut($chatId, $state);
             $preview = $state['html'] ? mb_substr(strip_tags($text), 0, 400) : mb_substr($text, 0, 400);
+            $fromInst = $this->emailResolveInstitution($botToken, $chatInst, !empty($state['user_id']) ? User::find((int) $state['user_id']) : null, $state['inst_choice'] ?? null);
+            $fromLabel = $fromInst->mail_from_name ?: $fromInst->name;
             $kb = [[[
                 'text' => '✅ Send Email',
                 'callback_data' => 'email_send',
@@ -4636,6 +4786,7 @@ case '/newuser':
                 "📨 <b>Review &amp; Send</b>\n\n"
                 . "👤 <b>To:</b> " . htmlspecialchars($state['name']) . " &lt;{$state['email']}&gt;\n"
                 . "📝 <b>Subject:</b> " . htmlspecialchars($state['subject']) . "\n"
+                . "📧 <b>From:</b> " . htmlspecialchars($fromLabel) . " <i>(branded template)</i>\n"
                 . "🧾 <b>Format:</b> " . ($state['html'] ? 'HTML' : 'Plain text') . "\n\n"
                 . "<b>Preview:</b>\n" . htmlspecialchars($preview) . (mb_strlen($preview) >= 400 ? "…" : ""),
                 $kb);
@@ -4679,11 +4830,8 @@ case '/newuser':
                 $state['recipient'] = $resolved['name'];
                 $state['email'] = $resolved['email'];
                 $state['name'] = $resolved['name'];
-                $state['step'] = 'subject';
-                $this->emailComposePut($chatId, $state);
-                $this->sendMessage($botToken, $chatId,
-                    "✅ <b>To:</b> " . htmlspecialchars($resolved['name']) . " &lt;{$resolved['email']}&gt;\n\n"
-                    . "Step 2/3 — <b>Subject</b>\n<i>Send the subject line, or <code>/cancel</code>.</i>");
+                $state['user_id'] = $resolved['user']?->id;
+                $this->emailInstitutionPrompt($botToken, $chatId, $state, $resolved['user'] ?? null, $activeInst);
             } else {
                 $this->emailComposeStart($botToken, $chatId, $activeInst, $html);
             }
@@ -4734,7 +4882,7 @@ case '/newuser':
             return;
         }
 
-        $inst = $resolved['user']?->institution ?? $activeInst ?? \App\Models\Institution::getDefault();
+        $inst = $this->emailResolveInstitution($botToken, $activeInst, $resolved['user'] ?? null);
         $recipientEmail = $override ?: $resolved['email'];
         $this->emailSendBranded($botToken, $chatId, $recipientEmail, $resolved['name'], $inst, $subject, $body, $html);
     }
@@ -4757,12 +4905,10 @@ case '/newuser':
             return;
         }
 
-        // email_send
-        $inst = null;
-        if (!empty($state['inst_slug'])) {
-            $inst = \App\Models\Institution::where('slug', $state['inst_slug'])->first();
-        }
-        $inst = $inst ?: \App\Models\Institution::getDefault();
+        // email_send — resolve branding: explicit choice -> bot institution -> recipient -> chat scope
+        $chatInst = !empty($state['inst_slug']) ? \App\Models\Institution::where('slug', $state['inst_slug'])->first() : null;
+        $recipientUser = !empty($state['user_id']) ? User::find((int) $state['user_id']) : null;
+        $inst = $this->emailResolveInstitution($botToken, $chatInst, $recipientUser, $state['inst_choice'] ?? null);
         $this->answerCallbackQuery($botToken, null, 'Sending…', false);
         $this->emailSendBranded($botToken, $chatId, $state['email'], $state['name'], $inst, $state['subject'], $state['body'], (bool) $state['html']);
         $this->emailComposeClear($chatId);

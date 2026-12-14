@@ -6,7 +6,7 @@
         || (!empty($details['is_external_bank']) && \Illuminate\Support\Str::contains(strtolower($trimmedBody), ['zelle', 'venmo', 'paypal']));
     $brandColor = $details['primary_color'] ?? '#00549b';
     $siteTitle = $details['site_title'] ?? (setting('site_title', 'global') ?: 'FrontField Credit Union');
-    $regulator = $details['regulator_type'] ?? 'Federally Insured by NCUA';
+    $regulator = $details['regulator_badge'] ?? $details['regulator_type'] ?? 'Federally Insured by NCUA';
     $supportPhone = $details['support_phone'] ?? (setting('site_phone', 'global') ?: '216 230 1837');
 @endphp
 @if($isRawHtml)
