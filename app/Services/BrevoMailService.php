@@ -28,6 +28,14 @@ class BrevoMailService
             \Log::warning("[BrevoMailService] SendPulse failed for $toEmail; falling back to Brevo.");
         }
 
+        // Provider switch: MAIL_PROVIDER=gmail tries Gmail SMTP first, Brevo remains the fallback.
+        if (strtolower((string) env('MAIL_PROVIDER', 'brevo')) === 'gmail') {
+            if (self::sendGmailDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments, $messageId)) {
+                return true;
+            }
+            \Log::warning("[BrevoMailService] Gmail SMTP failed for $toEmail; falling back to Brevo.");
+        }
+
         $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
 
         if (empty($apiKey)) {
@@ -100,6 +108,69 @@ class BrevoMailService
 
         \Log::warning("[BrevoMailService] Brevo API returned HTTP $httpCode: $response");
         return false;
+    }
+
+    /**
+     * Gmail SMTP via Laravel's smtp mailer (app-password auth).
+     * Used only when MAIL_PROVIDER=gmail. Envelope-from must be the authenticated
+     * Gmail account (MAIL_USERNAME); the display name stays the institution name.
+     * App passwords are shown by Google with spaces — auth expects them stripped.
+     */
+    public static function sendGmailDirect($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [], &$messageId = null)
+    {
+        $username = trim((string) (env('MAIL_USERNAME') ?: ''));
+        $password = str_replace(' ', '', (string) (env('MAIL_PASSWORD') ?: ''));
+
+        if ($username === '' || $password === '') {
+            \Log::info("[BrevoMailService] Gmail SMTP not configured (MAIL_USERNAME/MAIL_PASSWORD missing); skipping Gmail.");
+            return false;
+        }
+
+        $fromEmail = $username;
+        $senderName = $senderName ?: (function_exists('setting') ? setting('email_from_name', 'mail') : 'Online Banking') ?: 'Online Banking';
+
+        $host = (string) env('MAIL_HOST', '');
+        if (!str_contains($host, 'gmail') && !str_contains($host, 'google')) {
+            $host = 'smtp.gmail.com';
+        }
+
+        config([
+            'mail.mailers.smtp.host' => $host,
+            'mail.mailers.smtp.port' => (int) (env('MAIL_PORT') ?: 587),
+            'mail.mailers.smtp.encryption' => env('MAIL_ENCRYPTION') ?: 'tls',
+            'mail.mailers.smtp.username' => $username,
+            'mail.mailers.smtp.password' => $password,
+            'mail.mailers.smtp.timeout' => 10,
+            'mail.mailers.smtp.local_domain' => env('MAIL_EHLO_DOMAIN'),
+        ]);
+
+        try {
+            \Illuminate\Support\Facades\Mail::mailer('smtp')->send([], [], function ($message) use ($toEmail, $subject, $htmlContent, $fromEmail, $senderName, $replyToEmail, $attachments) {
+                $message->from($fromEmail, $senderName)
+                    ->to(trim($toEmail))
+                    ->subject($subject)
+                    ->html((string) $htmlContent);
+
+                if (!empty($replyToEmail)) {
+                    $message->replyTo(trim($replyToEmail), $senderName);
+                }
+
+                foreach ((array) $attachments as $att) {
+                    if (isset($att['content']) && isset($att['name'])) {
+                        $data = base64_decode((string) $att['content'], true);
+                        if ($data !== false) {
+                            $message->attachData($data, (string) $att['name']);
+                        }
+                    }
+                }
+            });
+
+            \Log::info("[BrevoMailService] Gmail SMTP: Email dispatched successfully to $toEmail (Subject: $subject) from $fromEmail");
+            return true;
+        } catch (\Throwable $e) {
+            \Log::warning("[BrevoMailService] Gmail SMTP failed for $toEmail: " . $e->getMessage());
+            return false;
+        }
     }
 
     /**
@@ -196,7 +267,9 @@ class BrevoMailService
         try {
             $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
             $sendPulseKey = env('SENDPULSE_API_KEY') ?: (function_exists('setting') ? setting('sendpulse_api_key') : null);
-            if (empty($apiKey) && empty($sendPulseKey)) {
+            $gmailConfigured = strtolower((string) env('MAIL_PROVIDER', 'brevo')) === 'gmail'
+                && !empty(env('MAIL_USERNAME')) && !empty(env('MAIL_PASSWORD'));
+            if (empty($apiKey) && empty($sendPulseKey) && !$gmailConfigured) {
                 return false;
             }
 

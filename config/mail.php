@@ -41,7 +41,7 @@ return [
             'encryption' => env('MAIL_ENCRYPTION', 'tls'),
             'username' => env('MAIL_USERNAME', 'resend'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => 4,
+            'timeout' => 10,
             'local_domain' => env('MAIL_EHLO_DOMAIN'),
         ],
 
