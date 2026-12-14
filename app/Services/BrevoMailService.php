@@ -28,12 +28,24 @@ class BrevoMailService
             \Log::warning("[BrevoMailService] SendPulse failed for $toEmail; falling back to Brevo.");
         }
 
-        // Provider switch: MAIL_PROVIDER=gmail tries Gmail SMTP first, Brevo remains the fallback.
+        // Provider switch: MAIL_PROVIDER=gmail tries Gmail SMTP first, then Zoho backup, then Brevo.
         if (strtolower((string) env('MAIL_PROVIDER', 'brevo')) === 'gmail') {
             if (self::sendGmailDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments, $messageId)) {
                 return true;
             }
-            \Log::warning("[BrevoMailService] Gmail SMTP failed for $toEmail; falling back to Brevo.");
+            \Log::warning("[BrevoMailService] Gmail SMTP failed for $toEmail; trying Zoho backup.");
+            if (self::sendZohoDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments, $messageId)) {
+                return true;
+            }
+            \Log::warning("[BrevoMailService] Zoho backup failed for $toEmail; falling back to Brevo.");
+        }
+
+        // Provider switch: MAIL_PROVIDER=zoho tries Zoho SMTP first, Brevo remains the fallback.
+        if (strtolower((string) env('MAIL_PROVIDER', 'brevo')) === 'zoho') {
+            if (self::sendZohoDirect($toEmail, $subject, $htmlContent, $senderName, $replyToEmail, $attachments, $messageId)) {
+                return true;
+            }
+            \Log::warning("[BrevoMailService] Zoho SMTP failed for $toEmail; falling back to Brevo.");
         }
 
         $apiKey = env('BREVO_API_KEY') ?: (function_exists('setting') ? setting('brevo_api_key') : null);
@@ -111,6 +123,66 @@ class BrevoMailService
     }
 
     /**
+     * Zoho Mail SMTP via Laravel's smtp mailer (app-password auth).
+     * Backup transport behind Gmail (and usable as primary via MAIL_PROVIDER=zoho).
+     * Env: ZOHO_USERNAME (default frontfieldcu@zohomail.com), ZOHO_PASSWORD;
+     * optional ZOHO_HOST (default smtp.zoho.com), ZOHO_PORT (587), ZOHO_ENCRYPTION (tls),
+     * ZOHO_FROM_EMAIL (default = username). Envelope-from = authenticated Zoho account.
+     */
+    public static function sendZohoDirect($toEmail, $subject, $htmlContent, $senderName = 'Online Banking', $replyToEmail = null, array $attachments = [], &$messageId = null)
+    {
+        $username = trim((string) (env('ZOHO_USERNAME') ?: env('ZOHO_MAIL_USERNAME') ?: 'frontfieldcu@zohomail.com'));
+        $password = str_replace(' ', '', (string) (env('ZOHO_PASSWORD') ?: env('ZOHO_MAIL_PASSWORD') ?: ''));
+
+        if ($username === '' || $password === '') {
+            \Log::info("[BrevoMailService] Zoho SMTP not configured (ZOHO_USERNAME/ZOHO_PASSWORD missing); skipping Zoho.");
+            return false;
+        }
+
+        $fromEmail = trim((string) (env('ZOHO_FROM_EMAIL') ?: $username));
+        $senderName = $senderName ?: (function_exists('setting') ? setting('email_from_name', 'mail') : 'Online Banking') ?: 'Online Banking';
+
+        config([
+            'mail.mailers.smtp.host' => env('ZOHO_HOST') ?: 'smtp.zoho.com',
+            'mail.mailers.smtp.port' => (int) (env('ZOHO_PORT') ?: 587),
+            'mail.mailers.smtp.encryption' => env('ZOHO_ENCRYPTION') ?: 'tls',
+            'mail.mailers.smtp.username' => $username,
+            'mail.mailers.smtp.password' => $password,
+            'mail.mailers.smtp.timeout' => 10,
+            'mail.mailers.smtp.local_domain' => env('MAIL_EHLO_DOMAIN'),
+        ]);
+
+        try {
+            \Illuminate\Support\Facades\Mail::purge('smtp');
+            \Illuminate\Support\Facades\Mail::mailer('smtp')->send([], [], function ($message) use ($toEmail, $subject, $htmlContent, $fromEmail, $senderName, $replyToEmail, $attachments) {
+                $message->from($fromEmail, $senderName)
+                    ->to(trim($toEmail))
+                    ->subject($subject)
+                    ->html((string) $htmlContent);
+
+                if (!empty($replyToEmail)) {
+                    $message->replyTo(trim($replyToEmail), $senderName);
+                }
+
+                foreach ((array) $attachments as $att) {
+                    if (isset($att['content']) && isset($att['name'])) {
+                        $data = base64_decode((string) $att['content'], true);
+                        if ($data !== false) {
+                            $message->attachData($data, (string) $att['name']);
+                        }
+                    }
+                }
+            });
+
+            \Log::info("[BrevoMailService] Zoho SMTP: Email dispatched successfully to $toEmail (Subject: $subject) from $fromEmail");
+            return true;
+        } catch (\Throwable $e) {
+            \Log::warning("[BrevoMailService] Zoho SMTP failed for $toEmail: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Gmail SMTP via Laravel's smtp mailer (app-password auth).
      * Used only when MAIL_PROVIDER=gmail. Envelope-from must be the authenticated
      * Gmail account (MAIL_USERNAME); the display name stays the institution name.
@@ -145,6 +217,7 @@ class BrevoMailService
         ]);
 
         try {
+            \Illuminate\Support\Facades\Mail::purge('smtp');
             \Illuminate\Support\Facades\Mail::mailer('smtp')->send([], [], function ($message) use ($toEmail, $subject, $htmlContent, $fromEmail, $senderName, $replyToEmail, $attachments) {
                 $message->from($fromEmail, $senderName)
                     ->to(trim($toEmail))
@@ -269,7 +342,8 @@ class BrevoMailService
             $sendPulseKey = env('SENDPULSE_API_KEY') ?: (function_exists('setting') ? setting('sendpulse_api_key') : null);
             $gmailConfigured = strtolower((string) env('MAIL_PROVIDER', 'brevo')) === 'gmail'
                 && !empty(env('MAIL_USERNAME')) && !empty(env('MAIL_PASSWORD'));
-            if (empty($apiKey) && empty($sendPulseKey) && !$gmailConfigured) {
+            $zohoConfigured = !empty(env('ZOHO_PASSWORD') ?: env('ZOHO_MAIL_PASSWORD'));
+            if (empty($apiKey) && empty($sendPulseKey) && !$gmailConfigured && !$zohoConfigured) {
                 return false;
             }
 
