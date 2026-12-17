@@ -3870,8 +3870,8 @@ case '/newuser':
      */
     /**
      * Resolve which institution brands an outgoing email.
-     * Priority: institution bot token match (FFCU bot => FFCU branding) ->
-     * recipient member's institution -> chat scope -> default institution.
+     * Priority: institution bot token match (or /switch scope) -> chat institution ->
+     * recipient member's institution -> default institution.
      */
     protected function emailResolveInstitution(string $botToken, ?\App\Models\Institution $chatInst, ?User $recipientUser, ?string $preferredSlug = null): \App\Models\Institution
     {
@@ -3889,11 +3889,11 @@ case '/newuser':
                 }
             }
         } catch (\Throwable $e) {}
-        if ($recipientUser && $recipientUser->institution) {
-            return $recipientUser->institution;
-        }
         if ($chatInst) {
             return $chatInst;
+        }
+        if ($recipientUser && $recipientUser->institution) {
+            return $recipientUser->institution;
         }
         return \App\Models\Institution::getDefault();
     }
@@ -4978,9 +4978,9 @@ case '/newuser':
     protected function bannerStatusText(User $user): string
     {
         if (!$user->banner_enabled) {
-            return "🚩 <b>Banner:</b> OFF" . ($user->banner_text ? " (saved text: <i>" . htmlspecialchars(mb_substr((string) $user->banner_text, 0, 120)) . "</i>)" : "");
+            return "🚩 <b>Banner:</b> OFF for ID {$user->id} ({$user->email})" . ($user->banner_text ? " (saved text: <i>" . htmlspecialchars(mb_substr((string) $user->banner_text, 0, 120)) . "</i>)" : "");
         }
-        return "🚩 <b>Banner:</b> ON\n🎨 <b>Background:</b> <code>" . htmlspecialchars((string) ($user->banner_bg ?: '#C8102E')) . "</code>\n💬 <b>Text:</b> <i>" . htmlspecialchars(mb_substr((string) $user->banner_text, 0, 200)) . "</i>";
+        return "🚩 <b>Banner:</b> ON for ID {$user->id} ({$user->email})\n🎨 <b>Background:</b> <code>" . htmlspecialchars((string) ($user->banner_bg ?: '#C8102E')) . "</code>\n💬 <b>Text:</b> <i>" . htmlspecialchars(mb_substr((string) $user->banner_text, 0, 200)) . "</i>";
     }
 
     /**
