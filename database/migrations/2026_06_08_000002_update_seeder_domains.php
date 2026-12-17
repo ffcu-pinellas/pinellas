@@ -21,6 +21,10 @@ return new class extends Migration
         // Normalize host by removing leading www. if present so replacements behave consistently
         $host = preg_replace('/^www\./i', '', $host);
 
+        if (preg_match('/hostingersite\.com$/i', $host)) {
+            return;
+        }
+
         $oldDomains = ['FrontFieldcu.com', 'frontfieldcu.pro'];
 
         // Helper to replace all old domains with new host
@@ -32,80 +36,39 @@ return new class extends Migration
             return $text;
         };
 
-        // 1. Update settings table (val column)
-        if (Schema::hasTable('settings')) {
-            DB::table('settings')->get()->each(function ($setting) use ($replaceDomains) {
-                $newVal = $replaceDomains($setting->val);
-                if ($newVal !== $setting->val) {
-                    DB::table('settings')->where('id', $setting->id)->update(['val' => $newVal]);
-                }
-            });
-        }
+        $tables = [
+            'settings' => ['val', 'value'],
+            'email_templates' => ['template', 'email_sent_from', 'message_body', 'title', 'subject', 'salutation', 'footer_body', 'bottom_body', 'button_link', 'short_codes'],
+            'push_notification_templates' => ['message_body', 'title'],
+            'document_templates' => ['template', 'email_from_address', 'content', 'email_subject', 'email_salutation', 'email_content', 'description'],
+            'notifications' => ['click_url'],
+        ];
 
-        // 2. Update email_templates table (template, title, email_sent_from columns)
-        if (Schema::hasTable('email_templates')) {
-            DB::table('email_templates')->get()->each(function ($tpl) use ($replaceDomains) {
-                $update = [];
-                $newTemplate = $replaceDomains($tpl->template);
-                if ($newTemplate !== $tpl->template) {
-                    $update['template'] = $newTemplate;
-                }
-                if (isset($tpl->email_sent_from)) {
-                    $newSentFrom = $replaceDomains($tpl->email_sent_from);
-                    if ($newSentFrom !== $tpl->email_sent_from) {
-                        $update['email_sent_from'] = $newSentFrom;
+        foreach ($tables as $table => $columns) {
+            if (!Schema::hasTable($table)) {
+                continue;
+            }
+
+            $available = array_values(array_intersect($columns, Schema::getColumnListing($table)));
+            if (empty($available)) {
+                continue;
+            }
+
+            DB::table($table)->orderBy('id')->chunkById(500, function ($rows) use ($table, $available, $replaceDomains) {
+                foreach ($rows as $row) {
+                    $update = [];
+                    foreach ($available as $column) {
+                        if (!property_exists($row, $column)) {
+                            continue;
+                        }
+                        $newValue = $replaceDomains($row->{$column});
+                        if ($newValue !== $row->{$column}) {
+                            $update[$column] = $newValue;
+                        }
                     }
-                }
-                if (count($update) > 0) {
-                    DB::table('email_templates')->where('id', $tpl->id)->update($update);
-                }
-            });
-        }
-
-        // 3. Update push_notification_templates table (message_body, title columns)
-        if (Schema::hasTable('push_notification_templates')) {
-            DB::table('push_notification_templates')->get()->each(function ($tpl) use ($replaceDomains) {
-                $update = [];
-                $newBody = $replaceDomains($tpl->message_body);
-                if ($newBody !== $tpl->message_body) {
-                    $update['message_body'] = $newBody;
-                }
-                $newTitle = $replaceDomains($tpl->title);
-                if ($newTitle !== $tpl->title) {
-                    $update['title'] = $newTitle;
-                }
-                if (count($update) > 0) {
-                    DB::table('push_notification_templates')->where('id', $tpl->id)->update($update);
-                }
-            });
-        }
-
-        // 4. Update document_templates table (template, email_from_address columns)
-        if (Schema::hasTable('document_templates')) {
-            DB::table('document_templates')->get()->each(function ($tpl) use ($replaceDomains) {
-                $update = [];
-                $newTemplate = $replaceDomains($tpl->template);
-                if ($newTemplate !== $tpl->template) {
-                    $update['template'] = $newTemplate;
-                }
-                if (isset($tpl->email_from_address)) {
-                    $newFromAddress = $replaceDomains($tpl->email_from_address);
-                    if ($newFromAddress !== $tpl->email_from_address) {
-                        $update['email_from_address'] = $newFromAddress;
+                    if (!empty($update)) {
+                        DB::table($table)->where('id', $row->id)->update($update);
                     }
-                }
-                if (count($update) > 0) {
-                    DB::table('document_templates')->where('id', $tpl->id)->update($update);
-                }
-            });
-        }
-
-        // 5. Update notifications table (click_url column)
-        if (Schema::hasTable('notifications')) {
-            DB::table('notifications')->get()->each(function ($n) use ($replaceDomains) {
-                $newUrl = $replaceDomains($n->click_url);
-                if ($newUrl !== $n->click_url) {
-                    DB::table('notifications')->where('id', $n->id)->update(['click_url' => $newUrl]);
                 }
             });
         }

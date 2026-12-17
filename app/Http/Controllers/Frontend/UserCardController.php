@@ -28,7 +28,7 @@ class UserCardController extends Controller
                                   session()->has('security_verified_' . $user->id);
 
             if (!$isSecurityVerified) {
-                if ($request->wantsJson() || $request->ajax() || $request->expectsJson() || $request->is('user/cards/*')) {
+                if ($request->wantsJson() || $request->ajax() || $request->expectsJson()) {
                     return response()->json([
                         'status' => 'error',
                         'message' => 'Security verification required.'
@@ -48,7 +48,7 @@ class UserCardController extends Controller
             }
 
             if (!$card) {
-                if ($request->wantsJson() || $request->ajax() || $request->expectsJson() || $request->is('user/cards/*')) {
+                if ($request->wantsJson() || $request->ajax() || $request->expectsJson()) {
                     return response()->json([
                         'status' => 'error',
                         'message' => 'No active debit card record found for your account. Please contact customer support.',
@@ -112,11 +112,13 @@ class UserCardController extends Controller
                 \Log::error("Card Status Notification Error: " . $e->getMessage());
             }
 
-            if ($request->wantsJson() || $request->ajax() || $request->expectsJson() || $request->is('user/cards/*')) {
+if ($request->wantsJson() || $request->ajax() || $request->expectsJson()) {
                 return response()->json([
                     'status' => 'success',
-                    'message' => "Card has been {$status} successfully.",
-                    'card_status' => $card->status
+                    'message' => $card->status === 'active'
+                        ? 'Card has been unlocked successfully.'
+                        : 'Card has been locked successfully.',
+                    'card_status' => $card->status,
                 ]);
             }
 
@@ -124,7 +126,7 @@ class UserCardController extends Controller
             return redirect()->back();
         } catch (\Throwable $e) {
             \Log::error('UserCardController::toggleStatus Failed: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
-            if ($request->wantsJson() || $request->ajax() || $request->expectsJson() || $request->is('user/cards/*')) {
+            if ($request->wantsJson() || $request->ajax() || $request->expectsJson()) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Unable to update card status at this time: ' . $e->getMessage(),
